@@ -67,6 +67,9 @@ const ATOM = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
 const LOCAL = new RegExp(`^${ATOM}(?:\\.${ATOM})*$`);
 const LABEL = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 
+/** What the form and the API say about an address that is not one. */
+export const EMAIL_INVALID = 'Enter a valid email address.';
+
 /** A plain ASCII mailbox: "local" and a domain of two or more labels. Deliberately narrow. */
 export function isEmail(text: string): boolean {
   const at = text.lastIndexOf('@');
@@ -110,7 +113,7 @@ export function validateMeetingRequest(input: unknown, now: Date = new Date()): 
 
   let email = line(o.email, 'email', LIMITS.email, 'Enter your email address.', errors);
   if (email !== null && !isEmail(email)) {
-    errors.push({ field: 'email', message: 'Enter a valid email address.' });
+    errors.push({ field: 'email', message: EMAIL_INVALID });
     email = null;
   }
 

@@ -93,6 +93,39 @@ describe.skipIf(!chromePath())('the meeting form in Chrome, with no Worker', { t
     expect(await browser.evaluate(`(() => { const all = [...document.querySelectorAll('#request input, #request select, #request textarea, #request button')].filter((el) => el.tabIndex >= 0 && el.getClientRects().length); return all.map((el) => el.name || el.id).slice(0, 3); })()`)).toEqual(['name', 'email', 'topic']);
   });
 
+  it('warns about an address that cannot be one as soon as the visitor leaves the field', async () => {
+    await open(1440, 900);
+    posts.length = 0;
+    // Headless Chrome does not send focus events to a window that is not in front, so the blur is
+    // dispatched by hand; the field's own listener is what is under test.
+    const leave = `document.getElementById('f-email').dispatchEvent(new FocusEvent('blur'))`;
+    const warning = `(() => { const n = document.getElementById('f-email-error'); return n ? { says: n.textContent, role: n.getAttribute('role'), colour: getComputedStyle(n).color } : null; })()`;
+
+    // An empty field says nothing yet: that is for sending.
+    await browser.evaluate(leave);
+    expect(await browser.evaluate(warning)).toBeNull();
+
+    for (const bad of ['ada', 'ada@', 'ada@example', 'ada example.org', 'ada@@example.org', 'ada@exa mple.org']) {
+      await browser.evaluate(fill({ email: bad }));
+      await browser.evaluate(leave);
+      expect(await browser.evaluate(warning), bad).toMatchObject({ says: 'Enter a valid email address.', role: 'alert' });
+      expect(await browser.evaluate(`document.getElementById('f-email').getAttribute('aria-invalid')`), bad).toBe('true');
+    }
+    // Leaving it twice does not stack a second warning.
+    await browser.evaluate(leave);
+    expect(await browser.evaluate(`document.querySelectorAll('#f-email-error').length`)).toBe(1);
+    // The warning is not ink-coloured text only: it is a dark red that still reads on the paper.
+    expect((await browser.evaluate<{ colour: string }>(warning)).colour).toBe('rgb(168, 38, 28)');
+
+    // Typing clears it, and a good address leaves the field clean.
+    await browser.evaluate(fill({ email: VISITOR }));
+    expect(await browser.evaluate(warning)).toBeNull();
+    await browser.evaluate(leave);
+    expect(await browser.evaluate(warning)).toBeNull();
+    expect(await browser.evaluate(`document.getElementById('f-email').hasAttribute('aria-invalid')`)).toBe(false);
+    expect(posts).toEqual([]);
+  });
+
   it('marks each field that is wrong, says why beside it, and moves to the first', async () => {
     await open(1440, 900);
     posts.length = 0;

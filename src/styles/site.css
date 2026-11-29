@@ -437,8 +437,10 @@ button { font: inherit; color: inherit; }
    block that takes the form's place on the page a post without scripts gets back */
 .hp, .result + .form { display: none; }
 .error, .fallback, .result { font: 400 1rem/1.5 var(--sans); font-stretch: 108%; letter-spacing: .015em; }
-.error { margin-top: .45rem; font-weight: 600; }
-.field [aria-invalid="true"] { box-shadow: 0 1.5px 0 var(--ink); }
+/* a warning is told apart by its wording and weight first; the red is extra, and dark enough to
+   read on the paper (about 6.5 to 1) */
+.error { margin-top: .45rem; font-weight: 600; color: #a8261c; }
+.field [aria-invalid="true"] { border-bottom-color: #a8261c; box-shadow: 0 1.5px 0 #a8261c; }
 .fallback { margin-top: .4rem; }
 .fallback a, .result a { display: inline-block; padding-block: .625rem; }   /* 44px to tap */
 .result > * + * { margin-top: .5rem; }

@@ -68,7 +68,7 @@ export function initForm(): void {
 
 /** Checks, sends and reports from the page, in place of the browser's own form post. */
 function takeOver(form: HTMLFormElement, status: HTMLElement, sender: Sender): void {
-  const { formField, HONEYPOT_FIELD, isTimeZone, meetingFallback, readMeetingForm, submitMeeting, validateMeetingForm } = sender;
+  const { EMAIL_INVALID, formField, HONEYPOT_FIELD, isEmail, isTimeZone, meetingFallback, readMeetingForm, submitMeeting, validateMeetingForm } = sender;
   const send = form.querySelector<HTMLButtonElement>('button[type="submit"]');
   const box = document.getElementById('fallback');
   const mail = document.querySelector<HTMLAnchorElement>('#fallback-mail');
@@ -97,6 +97,18 @@ function takeOver(form: HTMLFormElement, status: HTMLElement, sender: Sender): v
     document.getElementById(`${control.id}-error`)?.remove();
   };
 
+  /** Puts a message under one field and marks the field as wrong. */
+  const mark = (control: Control, message: string): HTMLElement => {
+    const note = document.createElement('p');
+    note.className = 'error';
+    note.id = `${control.id}-error`;
+    note.textContent = message;
+    control.after(note);
+    control.setAttribute('aria-invalid', 'true');
+    control.setAttribute('aria-describedby', note.id);
+    return note;
+  };
+
   /** Marks each field that has an error and moves to the first. Returns the errors with no field. */
   const showErrors = (errors: readonly FieldError[]): string[] => {
     const loose: string[] = [];
@@ -109,13 +121,7 @@ function takeOver(form: HTMLFormElement, status: HTMLElement, sender: Sender): v
       }
       if (marked.includes(control)) continue;
       marked.push(control);
-      const note = document.createElement('p');
-      note.className = 'error';
-      note.id = `${control.id}-error`;
-      note.textContent = error.message;
-      control.after(note);
-      control.setAttribute('aria-invalid', 'true');
-      control.setAttribute('aria-describedby', note.id);
+      mark(control, error.message);
       const row = control.closest<HTMLElement>('.time');
       if (row) row.hidden = false;
     }
@@ -124,6 +130,18 @@ function takeOver(form: HTMLFormElement, status: HTMLElement, sender: Sender): v
     first?.focus();
     return loose;
   };
+
+  // An address that cannot be one is flagged as soon as the visitor leaves the field, not only on
+  // sending: a mistyped address is the one error that would leave them waiting for a reply that
+  // cannot reach them. Focus is not moved, so the warning is announced instead (role="alert").
+  const email = form.elements.namedItem('email');
+  if (email instanceof HTMLInputElement) {
+    email.addEventListener('blur', () => {
+      const value = email.value.trim();
+      if (!value || isEmail(value) || email.hasAttribute('aria-invalid')) return;
+      mark(email, EMAIL_INVALID).setAttribute('role', 'alert');
+    });
+  }
 
   for (const type of ['input', 'change']) {
     form.addEventListener(type, (e) => {

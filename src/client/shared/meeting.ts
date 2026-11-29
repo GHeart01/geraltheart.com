@@ -6,7 +6,7 @@
 import { icsFilename, meetingIcs } from '../../../shared/ics';
 import { HONEYPOT_FIELD, meetingMailto, type FieldError, type MeetingRequest } from '../../../shared/meeting';
 
-export { formField, HONEYPOT_FIELD, readMeetingForm, validateMeetingForm } from '../../../shared/meeting';
+export { EMAIL_INVALID, formField, HONEYPOT_FIELD, isEmail, readMeetingForm, validateMeetingForm } from '../../../shared/meeting';
 export { isTimeZone } from '../../../shared/time';
 
 export type SubmitOutcome =
