@@ -11,9 +11,19 @@ import { LIMITS } from '../../../shared/meeting';
 
 export const MCP_PATH = '/mcp';
 export const MEETING_API_PATH = '/api/meeting';
+/** The MCP Server Card (SEP-2127): its recommended place is the streamable-HTTP URL plus /server-card. */
+export const SERVER_CARD_PATH = `${MCP_PATH}/server-card`;
+/** The same card where the earlier draft (SEP-1649), and clients written for it, look. */
+export const SERVER_CARD_WELL_KNOWN_PATH = '/.well-known/mcp/server-card.json';
+/** The domain-level AI Catalog, which links to the card. */
+export const AI_CATALOG_PATH = '/.well-known/ai-catalog.json';
 
 /** The newest protocol revision of each era the server speaks. */
 export const MCP_PROTOCOLS = ['2026-07-28', '2025-11-25'] as const;
+/** Every revision the server accepts, newest first, as the server card lists them. */
+export const MCP_ALL_PROTOCOLS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'] as const;
+/** The version /mcp reports in serverInfo, and the server card repeats. */
+export const MCP_SERVER_VERSION = '1.0.0';
 
 export const MCP_READ_TOOLS = ['get_profile', 'list_projects', 'get_project', 'get_experience', 'get_resume'] as const;
 export const MCP_MEETING_TOOL = 'request_meeting';
@@ -25,6 +35,8 @@ export interface AgentAddresses {
   llms: string;
   resume: string;
   contact: string;
+  serverCard: string;
+  aiCatalog: string;
 }
 
 export function agentAddresses(s: Site): AgentAddresses {
@@ -35,6 +47,8 @@ export function agentAddresses(s: Site): AgentAddresses {
     llms: `${s.origin}/llms.txt`,
     resume: s.origin + s.pages.resume.path,
     contact: s.origin + s.pages.contact.path,
+    serverCard: s.origin + SERVER_CARD_PATH,
+    aiCatalog: s.origin + AI_CATALOG_PATH,
   };
 }
 
@@ -49,8 +63,9 @@ function list(items: readonly string[], last = 'and'): string {
 export function mcpSentences(s: Site): string[] {
   const a = agentAddresses(s);
   return [
-    `An MCP server is available at ${a.mcp} (Streamable HTTP, POST only, no authentication; protocol ${MCP_PROTOCOLS[0]}, and ${MCP_PROTOCOLS[1]} for older clients).`,
+    `An MCP server is available at ${a.mcp} (Streamable HTTP, calls by POST, no authentication; protocol ${MCP_PROTOCOLS[0]}, and ${MCP_PROTOCOLS[1]} for older clients).`,
     `Its tools ${list(MCP_READ_TOOLS.map(code))} return the profile, the projects and the experience from the same source as the pages, and ${code(MCP_MEETING_TOOL)} sends a meeting request to ${s.profile.name} by email.`,
+    `Its MCP Server Card is at ${a.serverCard}, and the AI Catalog at ${a.aiCatalog} links to it.`,
   ];
 }
 

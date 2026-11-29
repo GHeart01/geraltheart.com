@@ -20,7 +20,10 @@ initMotion();
 const cipher = initCipher();
 initForm();
 // WebMCP: only a browser that has the API, on the page that has the form, downloads shared/webmcp.ts.
-if ('modelContext' in document && document.getElementById('request')) void import('./shared/webmcp').then((m) => m.initWebMcp());
+// Chrome moved it from navigator.modelContext to document.modelContext; either one counts.
+if (('modelContext' in document || 'modelContext' in navigator) && document.getElementById('request')) {
+  void import('./shared/webmcp').then((m) => m.initWebMcp());
+}
 
 // "Not the phone query", as on the desktop stylesheet link: a zoomed browser can report a width
 // between 640 and 641px, which "(min-width: 641px)" would miss.

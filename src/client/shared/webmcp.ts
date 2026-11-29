@@ -2,8 +2,9 @@
  * WebMCP: offers the meeting form to an agent in the browser as one tool, request_meeting.
  *
  * Progressive enhancement only. WebMCP is a draft that so far exists in Chrome behind an origin
- * trial or a flag, so boot.ts imports this file only when document.modelContext exists and the page
- * has the form: everywhere else it is never downloaded. There is no polyfill, and the form carries
+ * trial or a flag, so boot.ts imports this file only when the API exists and the page has the form:
+ * everywhere else it is never downloaded. The API is document.modelContext; the first builds of the
+ * origin trial named it navigator.modelContext, which is used only where the newer name is missing. There is no polyfill, and the form carries
  * no declarative tool attributes, because those expose every named control as a parameter, the
  * hidden honeypot field included. Here the parameters are listed by hand, so the tool has exactly
  * the fields a visitor can see.
@@ -66,7 +67,9 @@ function outcome(status: HTMLElement, busy: string | undefined, signal?: AbortSi
 
 /** Registers the tool. Returns a controller whose abort() removes it, or null where nothing was registered. */
 export function initWebMcp(): AbortController | null {
-  const mc = (document as Document & { modelContext?: ModelContext }).modelContext;
+  const mc =
+    (document as Document & { modelContext?: ModelContext }).modelContext ??
+    (navigator as Navigator & { modelContext?: ModelContext }).modelContext;
   const found = document.querySelector<HTMLFormElement>('#request');
   const line = document.getElementById('sent');
   if (!mc || typeof mc.registerTool !== 'function' || !found || !line) return null;

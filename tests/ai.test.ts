@@ -15,7 +15,7 @@ import { DIST } from '../scripts/build';
 import { MCP_MEETING_TOOL, MCP_PATH, MCP_PROTOCOLS, MCP_READ_TOOLS, MEETING_API_PATH, agentAddresses } from '../src/render/ai/agents';
 import { jsonLd, jsonLdData } from '../src/render/ai/jsonld';
 import { renderLlmsTxt } from '../src/render/ai/llms';
-import { renderMarkdown } from '../src/render/ai/markdown';
+import { markdownPath, renderMarkdown, renderPageMarkdown } from '../src/render/ai/markdown';
 import { renderRobots } from '../src/render/ai/robots';
 import { renderSitemap } from '../src/render/ai/sitemap';
 import { PAGE_IDS, outputFile } from '../src/render/index';
@@ -212,11 +212,14 @@ describe('the pages, read without running a script', () => {
     expect(text).toContain(`${p.role} · ${p.location.display}`);
   });
 
-  it('only the landing page and the resume name /index.md as their markdown version', () => {
+  it('every page names its own markdown copy, which the build writes beside it', () => {
     for (const id of PAGE_IDS) {
       const html = page(id);
-      expect(html.includes('rel="alternate" type="text/markdown"'), id).toBe(id === 'home' || id === 'resume');
+      const path = markdownPath(id, site);
+      expect(path, id).toBe(`${site.pages[id].path}index.md`);
+      expect(html, id).toContain(`<link rel="alternate" type="text/markdown" href="${path}">`);
       expect(html, id).toContain('<link rel="describedby" href="/llms.txt">');
+      expect(read(path.slice(1)), id).toBe(renderPageMarkdown(id, site));
     }
     expect(read('404.html')).not.toContain('rel="alternate"');
   });
@@ -335,6 +338,38 @@ describe('/index.md', () => {
   });
 });
 
+describe('the markdown copy of each page', () => {
+  it('the resume and the landing page share /index.md, byte for byte', () => {
+    expect(read('resume/index.md')).toBe(read('index.md'));
+    expect(markdownPath('home', site)).toBe('/index.md');
+  });
+
+  it('Work holds every project; Experience every role, school and skill; Contact the ways to ask', () => {
+    const work = read('work/index.md');
+    for (const x of site.projects) {
+      for (const piece of [x.lead, x.how, x.stack.join(', '), ...(x.aside ? [x.aside] : [])]) expect(work).toContain(piece);
+      for (const l of x.links) expect(work).toContain(`[${l.label}](${l.href})`);
+    }
+    const experience = read('experience/index.md');
+    for (const r of site.roles) for (const piece of [`### ${r.title}, ${r.org}`, r.dates, ...r.points]) expect(experience).toContain(piece);
+    for (const e of site.education) for (const piece of [e.degree, e.school, e.dates]) expect(experience).toContain(piece);
+    for (const g of site.skills) expect(experience).toContain(`- ${g.label}: ${g.items.join(', ')}`);
+    const contact = read('contact/index.md');
+    const a = agentAddresses(site);
+    for (const piece of [a.contact, a.meetingApi, site.profile.email, ...site.meeting.topics]) expect(contact).toContain(piece);
+  });
+
+  it('each copy has one H1, the page heading, and absolute links only', () => {
+    for (const id of ['work', 'experience', 'contact'] as const) {
+      const md = read(markdownPath(id, site).slice(1));
+      expect(md.split('\n').filter((l) => l.startsWith('# ')), id).toEqual([`# ${site.pages[id].heading}`]);
+      for (const m of md.matchAll(/\]\(([^)]+)\)/g)) expect(m[1], id).toMatch(/^(https:\/\/|mailto:)/);
+      expect(md, id).toContain(agentAddresses(site).mcp);
+      expect(md.endsWith('\n') && !md.endsWith('\n\n'), id).toBe(true);
+    }
+  });
+});
+
 describe('/llms.txt', () => {
   const txt = read('llms.txt');
   const lines = txt.split('\n');
@@ -361,6 +396,7 @@ describe('/llms.txt', () => {
       expect(line).toMatch(/^(## \S.*|- \[[^\]]+\]\(https:\/\/[^)\s]+\)(: \S.*)?)$/);
     }
     expect(lines.filter((l) => l.startsWith('## '))).toEqual(['## Profile', '## Projects', '## Contact']);
+    for (const id of ['work', 'experience', 'contact'] as const) expect(txt).toContain(site.origin + markdownPath(id, site));
     expect(txt).not.toMatch(/^## Optional/m);
     expect(txt).not.toContain('llms-full');
   });
@@ -369,7 +405,7 @@ describe('/llms.txt', () => {
     const a = agentAddresses(site);
     expect(lines[firstSection + 2]?.startsWith(`- [Full profile](${a.markdown})`)).toBe(true);
     const prose = lines.slice(3, firstSection).join('\n');
-    for (const piece of [a.mcp, a.meetingApi, site.profile.email, ...MCP_PROTOCOLS, MCP_MEETING_TOOL]) expect(prose).toContain(piece);
+    for (const piece of [a.mcp, a.meetingApi, a.serverCard, a.aiCatalog, site.profile.email, ...MCP_PROTOCOLS, MCP_MEETING_TOOL]) expect(prose).toContain(piece);
   });
 
   it('lists every project with its first link and its note', () => {
@@ -397,10 +433,17 @@ describe('/robots.txt and /sitemap.xml', () => {
   it('robots.txt lets every crawler read everything and names the sitemap', () => {
     const robots = read('robots.txt');
     expect(robots).toBe(renderRobots(site));
-    const records = robots.trim().split('\n').filter(Boolean);
+    const records = robots.trim().split('\n').filter((l) => l && !l.startsWith('#'));
     expect(records).toEqual(['User-agent: *', 'Allow: /', `Sitemap: ${site.origin}/sitemap.xml`]);
     for (const line of records) expect(line).toMatch(/^[A-Za-z-]+: \S+$/);
     expect(robots).not.toMatch(/^Disallow:/m);
+  });
+
+  it('robots.txt names the llms.txt index, the MCP server and its card in comments, above the records', () => {
+    const a = agentAddresses(site);
+    const lines = read('robots.txt').split('\n');
+    const comments = lines.slice(0, lines.indexOf('User-agent: *')).filter(Boolean);
+    expect(comments).toEqual([`# llms.txt: ${a.llms}`, `# MCP: ${a.mcp}`, `# MCP Server Card: ${a.serverCard}`]);
   });
 
   it('sitemap.xml is well formed and lists the five pages once each, with absolute addresses', () => {
