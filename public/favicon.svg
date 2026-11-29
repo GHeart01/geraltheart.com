@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The poster in miniature: paper, a blue vault from the top, an orange vault from the bottom. -->
+  <rect width="32" height="32" fill="#f6f1e6"/>
+  <path fill="#5b8def" d="M0 0H32V8.5C24 9.5 17.6 11.2 16 15.2C14.4 11.2 8 9.5 0 8.5Z"/>
+  <path fill="#ffab5c" d="M0 32H32V23.5C24 22.5 17.6 20.8 16 16.8C14.4 20.8 8 22.5 0 23.5Z"/>
+</svg>

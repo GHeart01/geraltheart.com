@@ -1,0 +1,4 @@
+# Files under /assets/ carry a content hash in their names, so they never change.
+# https://developers.cloudflare.com/workers/static-assets/headers/
+/assets/*
+  Cache-Control: public, max-age=31556952, immutable

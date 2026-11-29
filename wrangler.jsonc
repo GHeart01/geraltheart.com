@@ -1,0 +1,52 @@
+/**
+ * Cloudflare Workers configuration for geraltheart.com.
+ *
+ * Static assets (keys checked against the docs on 2026-11-28):
+ *   https://developers.cloudflare.com/workers/wrangler/configuration/#assets
+ *   https://developers.cloudflare.com/workers/static-assets/binding/
+ *   https://developers.cloudflare.com/workers/static-assets/routing/worker-script/
+ *   https://developers.cloudflare.com/workers/static-assets/routing/static-site-generation/
+ *   https://developers.cloudflare.com/workers/static-assets/headers/
+ * - assets.directory: the folder of static files to serve.
+ * - assets.binding: the name the Worker uses to fetch a static file (env.ASSETS).
+ * - assets.run_worker_first: false by default, so a request that matches a file is served
+ *   without running the Worker. An array of route patterns ("*" globs, "!" for exceptions, at
+ *   most 100 entries) runs the Worker first for those paths only.
+ * - assets.html_handling: "auto-trailing-slash" (the default) serves work/index.html at /work/.
+ * - assets.not_found_handling: "404-page" serves the nearest 404.html with status 404.
+ *
+ * Build:
+ *   https://developers.cloudflare.com/workers/ci-cd/builds/configuration/
+ *   https://developers.cloudflare.com/workers/ci-cd/builds/build-image/
+ *   https://developers.cloudflare.com/workers/wrangler/custom-builds/
+ * - Git-connected deploys (Workers Builds) take their commands from the dashboard, under
+ *   Settings > Build, not from this file: "Set a build command if your project requires a build
+ *   step (e.g. `npm run build`)" and "Your deploy command will default to `npx wrangler deploy`".
+ *   So the owner sets Build command to `npm run build` and leaves the Deploy command alone.
+ * - The build key below does NOT do that job. The docs say: "Currently, Workers Builds does not
+ *   honor the configurations set in Custom Builds within your Wrangler configuration file."
+ *   It is here for local work only: build.command "will be run as part of `wrangler dev` and
+ *   `npx wrangler deploy`", so `npm run dev` builds dist/ before serving and builds it again when
+ *   a file under build.watch_dir changes. watch_dir "Defaults to the current working directory";
+ *   it is narrowed to the source folders so that writing dist/ does not start another build.
+ * - Node.js: the build image defaults to Node.js 24 and reads another version from .nvmrc or
+ *   .node-version in the root directory, or from a NODE_VERSION build variable. .nvmrc says 22.
+ *   The npm version can only be changed with a packageManager field in package.json; none is set.
+ */
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "geraltheart-com",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "build": {
+    "command": "npm run build",
+    "watch_dir": ["content", "src", "shared", "public", "scripts"]
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/mcp"],
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

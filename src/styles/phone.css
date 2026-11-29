@@ -1,0 +1,79 @@
+/* phone.css: the layout for viewports 640px and narrower.
+   Linked with media="(max-width: 640px)". Fewer, deeper vaults; two moving fields; a stacked
+   wordmark; single-column pages; tap targets of 44px or more, form controls of 48px. */
+
+body { font-size: 1.0625rem; }
+
+/* two fields per family: both side vaults are one field here, and only the centre one moves */
+.f-tr, .f-br { display: none; }
+/*@GEOMETRY:phone@*/
+.plate > .f-tl, .plate > .f-bl { animation: none; }
+.poster > .f-tc, .poster > .f-bc { left: -20%; width: 140%; animation-name: swell-phone; }
+/* the shallow bands of the inner pages hold still on a phone: their travel there is under a pixel */
+.band > i { animation: none; }
+.site .motion { display: none; }
+
+/* ================= landing: the poster ================= */
+.poster {
+  --h: max(var(--vh), 36rem);
+  --top: calc(var(--h) * .3);
+  --bot: calc(var(--h) * .27);
+  --tip-gap: .2rem;
+}
+.wordmark {
+  font-size: clamp(2rem, 9.25vw, 2.5rem);
+  line-height: 1.5;
+  margin-top: -1.5em;
+  word-spacing: 0;
+  white-space: normal;
+}
+.wordmark span { display: block; }
+
+.tip { --track: .2em; padding: 0 .6rem 0 calc(.6rem + var(--track)); font-size: .6875rem; letter-spacing: var(--track); }
+.tip:nth-child(1) { left: 20%; }
+.tip:nth-child(3) { left: 80%; }
+/* on a short phone the centre label steps down far enough that the three tap targets never meet */
+.tips--top .tip:nth-child(2) { top: max(calc(var(--top) + var(--tip-gap)), calc(var(--top) * .8 + var(--tip-gap) + 2.75rem)); }
+.tips--bot .tip:nth-child(2) { bottom: max(calc(var(--bot) + var(--tip-gap)), calc(var(--bot) * .8 + var(--tip-gap) + 2.75rem)); }
+
+.credit { --track: .2em; bottom: calc(var(--bot) * .1); font-size: .6875rem; letter-spacing: var(--track); font-stretch: 112%; }
+/* the pause control sits in the flat orange of the right shoulder, between the yellow and the
+   paper; there is no room for its label, so it is an icon with a hidden name */
+.poster .motion { right: 0; bottom: calc(var(--bot) * .275 - 1.375rem); }
+/* the button touches the plate's right edge, which clips an outset ring: draw it inside */
+.poster .motion:focus-visible { outline-offset: -4px; }
+.poster .motion .motion__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 340px) {
+  .credit { --track: .12em; font-size: .625rem; }
+}
+
+/* ================= inner pages: documents ================= */
+.wrap { width: min(100% - 2.5rem, 62rem); }
+.site__bar { flex-direction: column; gap: 0; padding-top: .25rem; }
+.site__mark { text-indent: var(--track); }
+.site__nav { margin-left: 0; }
+.site__nav ul { gap: 1.5rem; margin-right: calc(var(--track) * -1); }
+.site__nav a { font-size: .75rem; --track: .24em; letter-spacing: var(--track); }
+
+.page { padding-block: 2.25rem 3.5rem; }
+.title { --track: .22em; font-size: 1.25rem; }
+.row, .row--form { grid-template-columns: minmax(0, 1fr); row-gap: 1rem; padding-block: 2rem 2.25rem; }
+.name { font-size: 1.375rem; }
+.meta { margin-top: .4rem; }
+.lead { font-size: 1.1875rem; }
+.dates { padding-top: 0; color: var(--ink-2); }
+.row--tight { padding-block: 1.4rem 1.5rem; }
+.skills .row { row-gap: .15rem; padding-block: 1rem; }
+.row--form { row-gap: 2rem; }
+
+.cipher { height: 5rem; }
+.cipher__note, .cipher__read { padding: 0 .9rem; font-size: clamp(1rem, 4.9vw, 1.1875rem); }
+.cipher__caption { flex-direction: column; align-items: stretch; gap: .75rem; }
+.decode { min-height: 3rem; }
+
+/* ---------- contact ---------- */
+.form { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
+.field, .field--4, .field--2, .field--6 { grid-column: 1 / -1; }
+.time { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
+.time + .time { margin-top: 1.6rem; padding-top: 1.6rem; border-top: 1px solid var(--rule); }
+.btn { width: 100%; }

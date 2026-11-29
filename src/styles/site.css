@@ -1,0 +1,448 @@
+/* geraltheart.com. One theme, light only.
+   site.css: tokens, type and everything both device layouts share.
+   desktop.css and phone.css hold the layout of one device each and are linked with media
+   attributes, so a device applies only its own. Lines marked @GEOMETRY are filled in by
+   scripts/geometry.ts at build time. */
+
+/* Latin subsets only, upright only: the site sets no italics. Ranges are the ones Fontsource
+   publishes for these files. */
+@font-face {
+  font-family: 'Encode Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 75% 125%;
+  src: url("../../node_modules/@fontsource-variable/encode-sans/files/encode-sans-latin-wdth-normal.woff2") format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'STIX Two Text Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url("../../node_modules/@fontsource-variable/stix-two-text/files/stix-two-text-latin-wght-normal.woff2") format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+:root {
+  color-scheme: only light;
+
+  /* paper and ink */
+  --paper: #f6f1e6;
+  --ink: #1a1c27;
+  --ink-2: #4b4e5e;
+  --ink-deep: #0d0e15;   /* a shade under --ink, for the few words that sit on an overprint */
+  --rule: #d9d2c2;
+
+  /* spot inks; every darker tone is two or three of these overprinted */
+  --blue: #5b8def;
+  --cyan: #4cc3ea;
+  --orange: #ffab5c;
+  --yellow: #ffcf3f;
+
+  --ultra: #1b3fcf;   /* blue x blue, flat: links, the primary action, the decoding sheet */
+
+  --sans: 'Encode Sans Variable', 'Avenir Next', 'Segoe UI', sans-serif;
+  --serif: 'STIX Two Text Variable', 'STIX Two Text', Charter, Georgia, serif;
+
+  --track: .32em;
+  --vh: 100vh;
+}
+@supports (height: 100svh) { :root { --vh: 100svh; } }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--paper); overflow-x: hidden; overflow-x: clip; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1.125rem/1.6 var(--serif);
+  overflow-x: hidden; overflow-x: clip;
+  /* short pages still end on the orange band */
+  min-height: var(--vh);
+  display: flex; flex-direction: column;
+}
+body > main { flex: 1 0 auto; }
+h1, h2, h3, p, ul, dl, dd, figure { margin: 0; }
+ul { padding: 0; list-style: none; }
+a { color: var(--ultra); text-underline-offset: .22em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--ultra); outline-offset: 3px; border-radius: 2px; }
+button { font: inherit; color: inherit; }
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* tracked capitals: one voice for the wordmark, navigation and titles. Centred lines carry a
+   text-indent equal to the tracking, which balances the trailing letter-space. */
+.caps {
+  font-family: var(--sans);
+  font-stretch: 125%;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+}
+
+/* ---------- plates: one isolated group each; the colour fields are direct children ---------- */
+.plate {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden; overflow: clip;
+  background: var(--paper);
+}
+.plate > i {
+  position: absolute;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.f-tl, .f-tr { background: var(--blue); }
+.f-tc { background: var(--cyan); }
+.f-bl, .f-br { background: var(--orange); }
+.f-bc { background: var(--yellow); }
+
+/* the centre vault of each family; the side vaults are in desktop.css and phone.css */
+/*@GEOMETRY:centre@*/
+
+/* ---------- ambient breathing ----------
+   Each vault widens about the vertical axis through its own cusp tip and narrows again. The tip
+   never moves, so it stays under its label; the flanks swing, so the overprinted shapes between the
+   vaults open and close. (A uniform scale from the tip barely shows: a cusp scaled about its own
+   point lands almost on itself.) Scale never drops below 1 and every box bleeds past the plate, so
+   no edge can open. The left and right fields share one clock (the plate stays symmetrical); the
+   centre runs against them. */
+@keyframes swell  { from { transform: scale(1); } to { transform: scale(1.07, 1); } }
+@keyframes settle { from { transform: scale(1.11, 1); } to { transform: scale(1); } }
+@keyframes swell-phone { from { transform: scale(1); } to { transform: scale(1.14, 1); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .f-tl, .f-tr { animation: swell 17s ease-in-out -3s infinite alternate; }
+  .f-tc        { animation: settle 14s ease-in-out -8s infinite alternate; }
+  .f-bl, .f-br { animation: swell 20s ease-in-out -12s infinite alternate; }
+  .f-bc        { animation: settle 15s ease-in-out -2s infinite alternate; }
+}
+/* weak or touch devices, and short landscape screens: two moving fields, the centre of each family */
+@media (pointer: coarse), (max-height: 520px) {
+  .plate > .f-tl, .plate > .f-tr, .plate > .f-bl, .plate > .f-br { animation: none; }
+}
+/* stopped by the Pause motion button, when the tab is hidden, and for plates scrolled out of view */
+:root[data-motion="off"] .plate > i,
+:root[data-hidden] .plate > i,
+.plate[data-off] > i { animation-play-state: paused; }
+
+/* ---------- pause control ---------- */
+.motion {
+  --track: .24em;
+  appearance: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: .8em;
+  min-width: 2.75rem; min-height: 2.75rem;
+  padding: 0 .25rem;
+  border: 0; border-radius: 2px;
+  background: none;
+  color: var(--ink-deep);
+  font-weight: 560;
+  font-size: .6875rem;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.motion::before {            /* two bars while running, a play triangle once paused */
+  content: '';
+  flex: none;
+  width: .625rem; height: .75rem;
+  border: solid currentColor;
+  border-width: 0 .2rem;
+}
+:root[data-motion="off"] .motion::before {
+  width: 0; height: 0;
+  border-width: .4rem 0 .4rem .65rem;
+  border-color: transparent transparent transparent currentColor;
+}
+.motion:hover .motion__text { text-decoration: underline; text-underline-offset: .5em; }
+.motion--icon .motion__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: reduce) { .motion { display: none; } }
+
+/* ================= landing: the poster ================= */
+/* --h, --top, --bot and --tip-gap are set per device */
+.poster { height: var(--h); }
+
+.wordmark {
+  --track: .46em;
+  position: absolute;
+  left: 0; right: 0;
+  top: calc(var(--top) + (var(--h) - var(--top) - var(--bot)) / 2);
+  text-align: center;
+  text-indent: var(--track);
+  font-weight: 560;
+}
+
+.tip {
+  position: absolute;
+  display: inline-flex; align-items: center;
+  min-height: 2.75rem;
+  translate: -50% 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tip:hover, .tip:focus-visible { text-decoration: underline; text-underline-offset: .55em; text-decoration-thickness: 1.5px; }
+.tips--top .tip { top: calc(var(--top) * .8 + var(--tip-gap)); }
+.tips--bot .tip { bottom: calc(var(--bot) * .8 + var(--tip-gap)); }
+.tip:nth-child(2) { left: 50%; }
+
+/* the credit sits inside the three-ink ground, where both orange vaults and the yellow overlap */
+.credit {
+  position: absolute;
+  left: 0; right: 0;
+  text-align: center;
+  text-indent: var(--track);
+  font-weight: 560;
+  line-height: 1;
+  color: var(--ink-deep);
+}
+.poster .motion { position: absolute; }
+
+/* ================= inner pages: documents ================= */
+.site, .foot { --band: clamp(4rem, 8.4vw, 7.5rem); }
+.band { height: var(--band); }
+/* the fields are a little shallower than the band, so the centre cusp's point is never clipped */
+.band--top { --top: calc(var(--band) * .95); }
+.band--bot { --bot: calc(var(--band) * .95); }
+
+.wrap { margin-inline: auto; }
+
+.site__bar { display: flex; align-items: center; }
+.site__mark, .site__nav a {
+  display: inline-flex; align-items: center;
+  min-height: 2.75rem;
+  color: var(--ink);
+  font-size: .8125rem;
+  line-height: 1;
+  text-decoration: none;
+}
+.site__mark { font-weight: 640; word-spacing: .5em; }
+.site__nav ul { display: flex; }
+.site__nav a { position: relative; font-weight: 600; }
+.site__nav a:hover { text-decoration: underline; text-underline-offset: .55em; text-decoration-thickness: 1.5px; }
+.site__nav a[aria-current="page"]::after {      /* current page: a bar, not a colour change */
+  content: '';
+  position: absolute; left: 0; right: var(--track); bottom: .45rem;
+  height: 2px; background: var(--ink);
+}
+
+.title { font-weight: 560; line-height: 1.2; }
+.section-title {
+  margin-top: clamp(3.5rem, 7vw, 5rem);
+  font-weight: 600;
+  font-size: .875rem;
+  line-height: 1.2;
+}
+
+/* the register: a narrow column for names and dates, a wide one for prose, hairlines between rows */
+.register { margin-top: clamp(1.75rem, 3.5vw, 2.5rem); border-top: 1.5px solid var(--ink); }
+.section-title + .register { margin-top: 1.1rem; }
+.row { display: grid; }
+.row + .row { border-top: 1px solid var(--rule); }
+
+.name {
+  font: 600 1.5rem/1.2 var(--sans);
+  font-stretch: 112%;
+  letter-spacing: .005em;
+  text-wrap: balance;
+}
+.meta, .dates, .org, .links, .aside {
+  font-family: var(--sans);
+  font-stretch: 108%;
+  letter-spacing: .015em;
+}
+.meta { margin-top: .7rem; color: var(--ink-2); font-size: .9375rem; line-height: 1.5; }
+.aside { margin-top: .6rem; color: var(--ink-2); font-size: .875rem; line-height: 1.45; }
+.lead { font-size: 1.3125rem; line-height: 1.45; text-wrap: pretty; }
+.how { margin-top: .9rem; color: var(--ink-2); text-wrap: pretty; }
+.links { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: .25rem 2rem; font-weight: 600; font-size: 1rem; }
+.links a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+
+/* experience */
+.dates {
+  padding-top: .35rem;
+  font-weight: 500;
+  font-size: 1rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.org { margin-top: .3rem; color: var(--ink-2); font-size: 1rem; line-height: 1.5; }
+.points { margin-top: 1.1rem; }
+.points li { position: relative; padding-left: 1.4rem; text-wrap: pretty; }
+.nb { white-space: nowrap; }   /* a short hyphenated word such as "n-gram" is not split at its hyphen */
+.points li + li { margin-top: .7rem; }
+.points li::before { content: '\2013'; position: absolute; left: 0; color: var(--ink-2); }
+.row--tight .name { font-size: 1.25rem; }
+.skills dt { font: 600 1.0625rem/1.5 var(--sans); font-stretch: 112%; padding-top: .1rem; }
+
+/* ---------- cipher plate: the figure for the Steganography Decoder, and the one playful thing ----------
+   A note is printed on the paper in a tint that differs from it only slightly, then the orange and
+   yellow hatch is overprinted across everything, so at rest the letters are lost in the pattern.
+   No filter can lift that to readable contrast in this palette, so decoding is done the honest way:
+   a flat ultramarine sheet slides across and carries a clean copy of the note with it.
+   The sheet moves by transform only; the copy inside it is counter-moved so the letters stand still. */
+.cipher-fig { margin-top: 1.6rem; }
+.cipher {
+  --tint: #ffe2ad;
+  height: 5.5rem;
+}
+.cipher__note, .cipher__read {
+  position: absolute; inset: 0;
+  display: flex; align-items: center;
+  padding: 0 1.4rem;
+  font: 640 1.375rem/1.2 var(--sans);
+  font-stretch: 112%;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.cipher__note { color: #eaf0e4; }
+.cipher__ink {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  background-image:
+    repeating-linear-gradient(64deg, var(--orange) 0 2.2px, var(--tint) 2.9px 6.3px, var(--orange) 7px),
+    repeating-linear-gradient(-64deg, var(--yellow) 0 2.6px, #fff 3.3px 7.3px, var(--yellow) 8px);
+  background-blend-mode: multiply;
+}
+.cipher__sheet {
+  position: absolute; inset: 0;
+  overflow: hidden; overflow: clip;
+  background: var(--ultra);
+  pointer-events: none;
+  transform: translate3d(calc(var(--x, 0px) - 100%), 0, 0);
+}
+.cipher__read {
+  color: var(--paper);
+  transform: translate3d(calc(100% - var(--x, 0px)), 0, 0);
+}
+.cipher[data-decoded="true"] { --x: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  /* the slide belongs to the Decode button and to the sheet letting go; following the pointer is direct */
+  .cipher:not([data-follow]) .cipher__sheet,
+  .cipher:not([data-follow]) .cipher__read { transition: transform .5s cubic-bezier(.3, .6, .2, 1); }
+}
+.cipher__caption {
+  margin-top: .5rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 1.5rem;
+  color: var(--ink-2);
+  font: 400 .9375rem/1.45 var(--sans);
+  font-stretch: 108%;
+  letter-spacing: .015em;
+}
+/* the hint about sliding the sheet shows only where desktop.ts has wired the lens */
+.only-pointer { display: none; }
+.cipher[data-lens] + .cipher__caption .only-pointer { display: inline; }
+.decode {
+  flex: none;
+  appearance: none;
+  min-height: 2.75rem;
+  padding: 0 1.3em;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 .9375rem/1 var(--sans);
+  font-stretch: 108%;
+  letter-spacing: .02em;
+  cursor: pointer;
+}
+.decode[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+
+/* ---------- contact: form controls (the grid they sit in is per device) ---------- */
+.form { display: grid; }
+.field { min-width: 0; }
+.form__end, .times { grid-column: 1 / -1; }
+.field label {
+  display: block;
+  font: 600 .9375rem/1.3 var(--sans);
+  font-stretch: 108%;
+  letter-spacing: .015em;
+}
+.field label span { font-weight: 400; color: var(--ink-2); }
+.field input, .field select, .field textarea {
+  appearance: none;
+  display: block;
+  width: 100%; min-width: 0;
+  min-height: 3rem;
+  margin: 0;
+  padding: .55rem 0 .45rem;
+  border: 0; border-bottom: 1.5px solid var(--ink);
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--ink);
+  font: 400 1.0625rem/1.4 var(--sans);
+  font-stretch: 104%;
+}
+.field select {
+  padding-right: 1.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231a1c27' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-size: .75rem .5rem;
+  background-position: right .2rem center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+.field textarea { min-height: 6.5rem; padding-top: .7rem; line-height: 1.55; resize: none; field-sizing: content; }
+.field :focus-visible { outline-offset: 4px; }
+
+/* proposed times: one date and one start time per row, up to three rows */
+.times { min-width: 0; margin: 0; padding: 0; border: 0; }
+.time { display: grid; }
+.time[hidden] { display: none; }
+.times__foot {
+  margin-top: .6rem;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 1.5rem;
+  font: 400 .9375rem/1.45 var(--sans);
+  font-stretch: 108%;
+  letter-spacing: .015em;
+  color: var(--ink-2);
+}
+.add {
+  appearance: none;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ultra);
+  font: 600 1rem/1 var(--sans);
+  font-stretch: 108%;
+  letter-spacing: .015em;
+  text-decoration: underline; text-underline-offset: .22em; text-decoration-thickness: 1px;
+  cursor: pointer;
+}
+.add:hover { text-decoration-thickness: 2px; }
+.add[hidden] { display: none; }
+
+.form__end { margin-top: .5rem; }
+.send-line { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.5rem; }
+.btn {
+  appearance: none;
+  min-height: 3.25rem;
+  padding: 0 2em;
+  border: 0; border-radius: 2px;
+  background: var(--ultra);
+  color: #fff;
+  font: 600 1.0625rem/1 var(--sans);
+  font-stretch: 108%;
+  letter-spacing: .02em;
+  cursor: pointer;
+}
+.btn:hover { background: #142fa3; }
+.sent { font: 600 1rem/1.3 var(--sans); font-stretch: 108%; }
+
+/* ---------- resume: the head of the page; the rest is the register ---------- */
+.resume__role { margin-top: .9rem; color: var(--ink-2); font: 500 1.0625rem/1.4 var(--sans); font-stretch: 108%; letter-spacing: .015em; }
+/* four addresses and the PDF link: one line on a desktop, and rows that touch where they wrap */
+.resume__contact { margin-top: .35rem; gap: 0 1.5rem; }
+
+/* foot */
+.foot__bar {
+  padding-block: 1rem 1.25rem;
+  border-top: 1px solid var(--rule);
+  font: 500 1rem/1.4 var(--sans);
+  font-stretch: 108%;
+  letter-spacing: .015em;
+}
+.foot__bar a { color: inherit; display: inline-flex; align-items: center; min-height: 2.75rem; }

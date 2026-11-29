@@ -1,0 +1,22 @@
+{
+  // Build scripts, templates, content and tests: Node, no DOM.
+  // The browser code and the Worker have their own configs (src/client, worker).
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["content", "scripts", "shared", "src/render", "tests", "vitest.config.ts"],
+  // tests/worker.test.ts imports the Worker, so it is checked by worker/tsconfig.json instead.
+  "exclude": ["tests/worker.test.ts"]
+}
