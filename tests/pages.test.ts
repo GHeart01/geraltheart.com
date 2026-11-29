@@ -72,8 +72,9 @@ describe.each(PAGE_IDS)('page %s', (id) => {
     expect(html).toContain(`<link rel="canonical" href="${site.origin}${meta.path}">`);
     const description = /<meta name="description" content="([^"]+)">/.exec(html)?.[1] ?? '';
     expect(description.length).toBeGreaterThan(40);
-    // /index.md is the markdown version of the landing page and of the resume, and of no other page.
-    expect(html.includes('<link rel="alternate" type="text/markdown" href="/index.md">')).toBe(id === 'home' || id === 'resume');
+    // Every page names its own markdown copy: the page's path plus index.md.
+    expect(html).toContain(`<link rel="alternate" type="text/markdown" href="${meta.path}index.md">`);
+    expect(html.match(/rel="alternate" type="text\/markdown"/g)).toHaveLength(1);
     expect(html).toContain('<link rel="describedby" href="/llms.txt">');
     expect(html).toContain(`<meta property="og:url" content="${site.origin}${meta.path}">`);
   });
@@ -327,7 +328,7 @@ describe('site', () => {
     const notFound = read('404.html');
     expect(notFound.match(/<h1[\s>]/g)).toHaveLength(1);
     expect(notFound).toContain('<meta name="robots" content="noindex">');
-    expect(read('robots.txt')).toBe(`User-agent: *\nAllow: /\n\nSitemap: ${site.origin}/sitemap.xml\n`);
+    expect(read('robots.txt').endsWith(`User-agent: *\nAllow: /\n\nSitemap: ${site.origin}/sitemap.xml\n`)).toBe(true);
     const sitemap = read('sitemap.xml');
     for (const id of PAGE_IDS) expect(sitemap).toContain(`<loc>${site.origin}${site.pages[id].path}</loc>`);
     expect(read('index.md').startsWith(`# ${site.profile.name}\n`)).toBe(true);

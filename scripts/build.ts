@@ -11,7 +11,8 @@
  *      the two font files travel with site.css and are hashed the same way
  *   3. bundles the client script: boot.js, plus the desktop and console files it imports later
  *   4. renders the pages and the 404 page with those file names
- *   5. writes /index.md, /llms.txt, /robots.txt and /sitemap.xml
+ *   5. writes /index.md and each page's markdown copy (/work/index.md, ...), /llms.txt, /robots.txt
+ *      and /sitemap.xml
  *
  * Run with `npm run build`. Tests import build() directly.
  */
@@ -22,7 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { site } from '../content/site';
 import { renderLlmsTxt } from '../src/render/ai/llms';
-import { renderMarkdown } from '../src/render/ai/markdown';
+import { markdownPath, renderMarkdown, renderPageMarkdown } from '../src/render/ai/markdown';
 import { renderRobots } from '../src/render/ai/robots';
 import { renderSitemap } from '../src/render/ai/sitemap';
 import { PAGE_IDS, RESUME_PDF_PATH, SHARE_IMAGE, outputFile, renderNotFound, renderPage, type Assets } from '../src/render/index';
@@ -177,6 +178,7 @@ async function buildInto(out: string): Promise<Assets> {
   for (const id of PAGE_IDS) await write(outputFile(site, id), renderPage(id, site, assets));
   await write('404.html', renderNotFound(site, assets));
   await write('index.md', renderMarkdown(site));
+  for (const id of PAGE_IDS) if (id !== 'home') await write(markdownPath(id, site).slice(1), renderPageMarkdown(id, site));
   await write('llms.txt', renderLlmsTxt(site));
   await write('robots.txt', renderRobots(site));
   await write('sitemap.xml', renderSitemap(site, PAGE_IDS));

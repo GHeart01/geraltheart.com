@@ -32,17 +32,31 @@ Most programs that read sites do not run JavaScript, so everything is in the HTM
 same content is published in forms that are easier to parse. All of it is generated from one
 file, `content/site.ts`, so the copies cannot drift apart.
 
-- `/index.md`: the whole profile as one markdown file. The landing and resume pages point to it
-  with `<link rel="alternate" type="text/markdown">`.
-- `/llms.txt`: a short index of the site, the MCP endpoint and the meeting API.
-- `/robots.txt` (allow all) and `/sitemap.xml`.
+- `/index.md`: the whole profile as one markdown file, and the markdown copy of the landing
+  page. `/resume/index.md` is the same file.
+- A markdown copy of every other page beside its HTML: `/work/index.md`, `/experience/index.md`,
+  `/contact/index.md`. Each page names its copy with `<link rel="alternate" type="text/markdown">`.
+- Content negotiation: a request to one of the five pages whose `Accept` header prefers
+  `text/markdown` to `text/html` gets the markdown copy, with `Vary: Accept` and a `Link` header
+  naming the HTML page as canonical. Browsers, and `*/*`, get the HTML as before.
+- `/llms.txt`: a short index of the site, the markdown copies, the MCP endpoint and the meeting
+  API.
+- `/robots.txt` (allow all) and `/sitemap.xml`. Comment lines at the top of `robots.txt` name
+  `llms.txt`, `/mcp` and the server card, for agents that read nothing else.
 - JSON-LD on each of the five pages, stating only what the page shows.
 - `/mcp`: a Model Context Protocol server over stateless Streamable HTTP, written without a
-  library. POST only, no authentication. It has six tools (`get_profile`, `list_projects`,
+  library. Calls by POST, no authentication. It has six tools (`get_profile`, `list_projects`,
   `get_project`, `get_experience`, `get_resume`, `request_meeting`) and serves `/index.md` as a
-  resource.
-- WebMCP: on the contact page, a browser that has the WebMCP API is offered the meeting form
-  as one tool. It is feature-detected and has no polyfill; other browsers never download it.
+  resource. A plain GET (a person, or a crawler) gets a short description of the endpoint, as
+  markdown or as HTML for a browser; a GET asking for `text/event-stream` still gets 405, as the
+  transport requires.
+- MCP Server Card (SEP-2127) at `/mcp/server-card`, the place the extension recommends, and the
+  same card at `/.well-known/mcp/server-card.json`, where the earlier draft put it. It names the
+  server, its version, its one streamable-HTTP remote and the protocol revisions it serves.
+- AI Catalog at `/.well-known/ai-catalog.json` (spec v0.9), with one entry linking to the card.
+- WebMCP: on the contact page, a browser that has the WebMCP API (`document.modelContext`, or
+  `navigator.modelContext` in the first builds of Chrome's origin trial) is offered the meeting
+  form as one tool. It is feature-detected and has no polyfill; other browsers never download it.
 
 An example call against the local server:
 
@@ -160,8 +174,10 @@ docs/design.md       the specification
 wrangler.jsonc       Cloudflare configuration, with the deploy steps in its opening comment
 ```
 
-Cloudflare serves the files in `dist/` without running the Worker. The Worker runs first only
-for `/api/*` and `/mcp`.
+Cloudflare serves the files in `dist/` without running the Worker, except for the paths listed
+in `run_worker_first` in `wrangler.jsonc`: `/api/*`, `/mcp`, the server card and the AI Catalog,
+and the five pages (for the markdown negotiation, `worker/pages.ts`). A page view therefore counts
+as one Worker request; assets, fonts and the markdown files themselves do not.
 
 ## Deploy
 
@@ -244,6 +260,41 @@ same ten steps with more detail. The domain keeps serving the old site until ste
 10. **Turn off the workers.dev address** last, once the domain serves the site: add
     `"workers_dev": false` to `wrangler.jsonc` and deploy. Steps 4 and 6 need that address, so
     do not turn it off earlier.
+
+## Get found by AI search
+
+Many agents search the web first and read pages second, so being in the search indexes matters
+as much as anything on the site. None of this is done by the build; the owner does it once,
+after step 9 of the deploy.
+
+1. **Check the crawlers get through.** From any machine outside Cloudflare:
+
+   ```sh
+   curl -s -o /dev/null -w '%{http_code}\n' -A 'Mozilla/5.0 (compatible; ClaudeBot/1.0)' https://geraltheart.com/
+   ```
+
+   ```sh
+   curl -s -o /dev/null -w '%{http_code}\n' -A 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)' https://geraltheart.com/
+   ```
+
+   Both should print 200. A 403, or a 200 whose body is a challenge page, means a setting of
+   step 7 is still blocking them. Also check the markdown path:
+
+   ```sh
+   curl -si -H 'Accept: text/markdown' https://geraltheart.com/work/
+   ```
+
+2. **Google Search Console** (search.google.com/search-console): add the domain property,
+   verify it with the DNS record it gives, and submit `https://geraltheart.com/sitemap.xml`.
+3. **Bing Webmaster Tools** (bing.com/webmasters): import the site from Search Console, or add it
+   and submit the same sitemap. Several AI search products use Bing's index.
+4. **MCP Registry** (registry.modelcontextprotocol.io): publish the server so MCP clients can find
+   it without visiting the site. Install `mcp-publisher` as its documentation says, run
+   `mcp-publisher init` in an empty folder, and fill the generated `server.json` from the server
+   card (`/mcp/server-card`): the same `name` (`com.geraltheart/profile`), `description`,
+   `version` and `remotes`. The `com.geraltheart` namespace is proved by DNS: run
+   `mcp-publisher login dns --domain geraltheart.com`, add the TXT record it prints, then
+   `mcp-publisher publish`. Publish again when the server's version changes.
 
 ## Edit the content
 

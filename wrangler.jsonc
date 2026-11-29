@@ -12,6 +12,10 @@
  * - assets.run_worker_first: false by default, so a request that matches a file is served
  *   without running the Worker. An array of route patterns ("*" globs, "!" for exceptions, at
  *   most 100 entries) runs the Worker first for those paths only.
+ *   Here: /api/* and /mcp (the APIs), the MCP Server Card and the AI Catalog (their headers), and
+ *   the five pages, so that a request asking for text/markdown gets the page's markdown copy
+ *   (worker/pages.ts). Every other file, the assets and the markdown files included, is served
+ *   without the Worker. A page view therefore counts as one Worker request.
  * - assets.html_handling: "auto-trailing-slash" (the default) serves work/index.html at /work/.
  * - assets.not_found_handling: "404-page" serves the nearest 404.html with status 404.
  *
@@ -113,7 +117,18 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/mcp"],
+    "run_worker_first": [
+      "/api/*",
+      "/mcp",
+      "/mcp/server-card",
+      "/.well-known/mcp/server-card.json",
+      "/.well-known/ai-catalog.json",
+      "/",
+      "/work/",
+      "/experience/",
+      "/contact/",
+      "/resume/"
+    ],
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },

@@ -2,7 +2,7 @@
  * WebMCP on the meeting form (src/client/shared/webmcp.ts), in a real browser. Needs a local Chrome
  * and is skipped where there is none.
  *
- * Chrome only has document.modelContext behind an origin trial or a flag, and this harness starts a
+ * Chrome only has document.modelContext (navigator.modelContext in its first builds) behind an origin trial or a flag, and this harness starts a
  * stock Chrome. So the first test shows that nothing happens there, and the others put a stand-in
  * for the API in the page before its scripts run: an object that records what registerTool() is
  * given. That is a test double, not a polyfill; the site ships none. The tool the page registers is
@@ -13,6 +13,19 @@ import { site } from '../content/site';
 import { DIST } from '../scripts/build';
 import { chromePath, launchChrome, serveStatic, type Browser, type StaticServer } from '../scripts/chrome';
 import { HONEYPOT_FIELD } from '../shared/meeting';
+
+/** The same stand-in under the name of the first builds of the origin trial, navigator.modelContext. */
+const NAVIGATOR_STAND_IN = `
+  window.__tools = [];
+  Object.defineProperty(Navigator.prototype, 'modelContext', {
+    configurable: true,
+    get() {
+      return {
+        registerTool(tool, options) { window.__tools.push({ tool, options }); return Promise.resolve(); },
+      };
+    },
+  });
+`;
 
 const STAND_IN = `
   window.__tools = [];
@@ -53,9 +66,9 @@ describe.skipIf(!chromePath())('WebMCP in Chrome', { timeout: 60_000 }, () => {
   const url = (path: string) => server.origin + path;
   const chunkRequests = () => requests.filter((r) => /\/assets\/webmcp-[^/]+\.js$/.test(r));
 
-  async function open(path: string, withApi: boolean): Promise<void> {
+  async function open(path: string, withApi: boolean, source = STAND_IN): Promise<void> {
     if (standIn) await browser.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: standIn });
-    standIn = withApi ? (await browser.send<{ identifier: string }>('Page.addScriptToEvaluateOnNewDocument', { source: STAND_IN })).identifier : null;
+    standIn = withApi ? (await browser.send<{ identifier: string }>('Page.addScriptToEvaluateOnNewDocument', { source })).identifier : null;
     requests.length = 0;
     await browser.goto(url(path));
     if (withApi && path === '/contact/') {
@@ -93,6 +106,14 @@ describe.skipIf(!chromePath())('WebMCP in Chrome', { timeout: 60_000 }, () => {
     await open('/contact/', true);
     expect(chunkRequests()).toHaveLength(1);
     expect(await browser.evaluate(`window.__tools.length`)).toBe(1);
+  });
+
+  it('also registers under the earlier name, navigator.modelContext', async () => {
+    await open('/contact/', true, NAVIGATOR_STAND_IN);
+    expect(await browser.evaluate(`'modelContext' in document`)).toBe(false);
+    expect(chunkRequests()).toHaveLength(1);
+    expect(await browser.evaluate(`window.__tools.length`)).toBe(1);
+    expect(await browser.evaluate(`window.__tools[0].tool.name`)).toBe('request_meeting');
   });
 
   it('registers one tool, request_meeting, whose parameters are the fields a visitor sees', async () => {

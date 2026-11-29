@@ -208,8 +208,12 @@ JavaScript. So:
 
 - Every page's content is in its HTML. The landing page is deliberately sparse, so it
   carries a meta description, crawlable links, JSON-LD, and
-  `<link rel="alternate" type="text/markdown" href="/index.md">` (also on `/resume/`).
+  `<link rel="alternate" type="text/markdown" href="/index.md">`.
   Every page has `<link rel="describedby" href="/llms.txt">`.
+- Every page has a markdown copy at its path plus `index.md` (`/index.md` for the landing
+  page and the resume), named by its `rel="alternate"` link. A request to a page that
+  prefers `text/markdown` to `text/html` gets that copy from the Worker, with `Vary: Accept`.
+  Browsers never send such a header, so they see no change.
 - `/resume/` and `/index.md` hold the whole profile in one place.
 - JSON-LD states only what the page shows: a `ProfilePage` with the `Person` on the
   landing, Experience and Resume pages, a `CollectionPage` listing the projects on Work,
@@ -220,7 +224,11 @@ JavaScript. So:
 - `/mcp`: a small read-mostly MCP server over stateless Streamable HTTP, written
   without a library: `get_profile`, `list_projects`, `get_project`, `get_experience`,
   `get_resume`, and `request_meeting`, which sends through the same function as the
-  form. It also serves `/index.md` as a resource.
+  form. It also serves `/index.md` as a resource. A plain GET returns a short description
+  of the endpoint; a GET asking for an event stream gets 405.
+- Discovery before connecting: an MCP Server Card at `/mcp/server-card` (copied at
+  `/.well-known/mcp/server-card.json`) and an AI Catalog at `/.well-known/ai-catalog.json`
+  that links to it. `robots.txt` names `llms.txt`, `/mcp` and the card in comments.
 - WebMCP on the meeting form only, feature-detected, no polyfill.
 
 No hidden text for crawlers.

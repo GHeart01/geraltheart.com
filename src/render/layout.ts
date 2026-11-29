@@ -1,5 +1,6 @@
 import type { PageId, PageMeta, Site } from '../../content/types';
 import { jsonLd } from './ai/jsonld';
+import { markdownPath } from './ai/markdown';
 import { SHARE_IMAGE, type Assets } from './assets';
 import { html, raw, type Markup } from './html';
 
@@ -81,7 +82,7 @@ ${
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-${o.page === 'home' || o.page === 'resume' ? html`<link rel="alternate" type="text/markdown" href="/index.md">\n` : ''}<link rel="describedby" href="/llms.txt">
+${o.page ? html`<link rel="alternate" type="text/markdown" href="${markdownPath(o.page, site)}">\n` : ''}<link rel="describedby" href="/llms.txt">
 <link rel="preload" as="font" type="font/woff2" href="${assets.fonts.sans}" crossorigin>
 ${o.serif === false ? '' : html`<link rel="preload" as="font" type="font/woff2" href="${assets.fonts.serif}" crossorigin>\n`}<link rel="stylesheet" href="${assets.css.site}">
 <link rel="stylesheet" href="${assets.css.desktop}" media="${DESKTOP_MEDIA}">

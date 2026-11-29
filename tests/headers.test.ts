@@ -14,6 +14,7 @@ import { DIST } from '../scripts/build';
 import { NO_SCRIPT_STYLE } from '../src/render/layout';
 import { handleMcp } from '../worker/mcp';
 import { BARE_PAGE_STYLE, PAGE_CSP, PAGE_HEADERS, handleMeeting } from '../worker/meeting';
+import { SITE_HEADERS } from '../worker/pages';
 
 const hash = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
 
@@ -132,6 +133,12 @@ describe('what the policy has to allow in the stylesheets', () => {
       const urls = [...readFileSync(join(dir, name), 'utf8').matchAll(/url\(\s*["']?([^"')]+)/g)].map((m) => m[1] ?? '');
       for (const url of urls) expect(url, name).toMatch(/^(\.\/fonts\/|\/grain\.webp|data:image\/svg\+xml)/);
     }
+  });
+});
+
+describe('security headers the Worker adds to a page it passes through (worker/pages.ts)', () => {
+  it('are the "/*" rule of public/_headers, exactly', () => {
+    expect(SITE_HEADERS).toEqual(all);
   });
 });
 
