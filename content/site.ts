@@ -8,6 +8,7 @@
 import type { Site } from './types';
 
 const EMAIL = 'emailme@geraltheart.com';
+const DECODER_DEMO = 'https://huggingface.co/spaces/GHeart01/steganography-decoder';
 
 export const site: Site = {
   updated: '2026-11-28',
@@ -81,8 +82,6 @@ export const site: Site = {
   labels: {
     navPages: 'Pages',
     navElsewhere: 'Elsewhere',
-    pauseMotion: 'Pause motion',
-    playMotion: 'Play motion',
     resumePdf: 'Download PDF',
     shareImageAlt: 'Geralt Heart, Software Engineer. Blue and orange vaults printed on warm paper.',
     profile: 'Profile',
@@ -109,7 +108,7 @@ export const site: Site = {
       lead: 'Finds and decodes hidden messages, files and watermarks in images, entirely in the browser.',
       how: 'Two vision models (Florence-2 and Qwen3-VL-2B) run on WebGPU; an LSB scanner across 60 bit-plane orderings, chi-square steganalysis and C2PA parsing do the forensics. 57 tests.',
       links: [
-        { label: 'Live demo', href: 'https://huggingface.co/spaces/GHeart01/steganography-decoder' },
+        { label: 'Live demo', href: DECODER_DEMO },
         { label: 'Source', href: 'https://github.com/GHeart01/steganography-decoder' },
       ],
       figure: 'cipher',
@@ -152,6 +151,9 @@ export const site: Site = {
     caption: 'A note is printed under this pattern.',
     pointerHint: 'Slide the blue across it.',
     button: 'Decode',
+    image: 'A second plate is an image with a message in its lowest bits: {image}. Read it with the {decoder}.',
+    imageLink: { label: 'plate.png', href: '/plate.png' },
+    decoderLink: { label: 'Steganography Decoder', href: DECODER_DEMO },
   },
 
   roles: [
@@ -204,6 +206,7 @@ export const site: Site = {
       school: 'University of Colorado Boulder',
       dates: 'Jan 2025 to May 2027 (expected)',
       gpa: '3.9',
+      inProgress: true,
     },
     {
       id: 'utrgv-bs',
@@ -239,7 +242,6 @@ export const site: Site = {
   ],
 
   meeting: {
-    intro: 'Propose up to three times. I reply by email to confirm one.',
     name: 'Your name',
     email: 'Your email',
     topic: 'Topic',
@@ -256,12 +258,25 @@ export const site: Site = {
     startPlaceholder: 'Choose a start time',
     startRange: ['08:00', '18:00'],
     addTime: 'Add another time',
-    zoneFallback: 'Times are in your local time zone.',
+    zoneFallback: 'Times are in US Central Time (Chicago).',
     zoneTemplate: 'Times are in your time zone ({zone}).',
     note: 'Note',
+    honeypot: 'Leave this field empty',
     send: 'Send request',
-    unavailable: `This form is not connected yet. Please email ${EMAIL} instead.`,
-    sent: 'Request sent.',
+    sending: 'Sending.',
+    sent: 'Request sent. I will reply by email.',
+    invalid: 'The request was not sent. Check the marked fields.',
+    unavailable: 'This page could not send the request.',
+    byEmail: 'Send this by email instead',
+    calendarFile: 'Download the first proposed time as a calendar file',
+    calendarTitle: 'Meeting with Geralt Heart (requested)',
+    notSent: 'The request was not sent.',
+    goBack: 'Go back to the form, correct these and send it again.',
+    again: 'Send another request',
+  },
+
+  agents: {
+    mcpNote: 'MCP server for AI agents: {mcp}',
   },
 };
 

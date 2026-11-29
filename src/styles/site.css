@@ -29,6 +29,9 @@
 
   /* paper and ink */
   --paper: #f6f1e6;
+  /* --paper divided by the grain tile's mean (245.24 / 255): with the tile multiplied in, the
+     ground averages back to --paper, so the inks and the text contrast do not shift */
+  --paper-under-grain: #fffbef;
   --ink: #1a1c27;
   --ink-2: #4b4e5e;
   --ink-deep: #0d0e15;   /* a shade under --ink, for the few words that sit on an overprint */
@@ -51,10 +54,18 @@
 @supports (height: 100svh) { :root { --vh: 100svh; } }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { background: var(--paper); overflow-x: hidden; overflow-x: clip; -webkit-text-size-adjust: 100%; }
+html { overflow-x: hidden; overflow-x: clip; -webkit-text-size-adjust: 100%; }
+/* Paper grain: a seamless 384px tile shown at 192px (one tile pixel per device pixel at 2x),
+   multiplied into the ground of the page and of every plate, so the inks overprint it. It is a
+   background layer of the element itself: no extra box, no compositing layer. The body paints
+   no background of its own, or it would cover the grain on the root.
+   Tile derived from "White Stucco" by Amal Kumar, Poly Haven (polyhaven.com/a/white_stucco), CC0. */
+html, .plate {
+  background: var(--paper-under-grain) url("/grain.webp?v=1") 0 0 / 192px 192px;
+  background-blend-mode: multiply;
+}
 body {
   margin: 0;
-  background: var(--paper);
   color: var(--ink);
   font: 400 1.125rem/1.6 var(--serif);
   overflow-x: hidden; overflow-x: clip;
@@ -63,6 +74,9 @@ body {
   display: flex; flex-direction: column;
 }
 body > main { flex: 1 0 auto; }
+/* the landing poster and the meeting form set no prose: with the body in the sans family, no
+   engine has a reason to download the serif on those pages (layout.ts adds the class) */
+.no-serif { font-family: var(--sans); }
 h1, h2, h3, p, ul, dl, dd, figure { margin: 0; }
 ul { padding: 0; list-style: none; }
 a { color: var(--ultra); text-underline-offset: .22em; text-decoration-thickness: 1px; }
@@ -85,7 +99,6 @@ button { font: inherit; color: inherit; }
   position: relative;
   isolation: isolate;
   overflow: hidden; overflow: clip;
-  background: var(--paper);
 }
 .plate > i {
   position: absolute;
@@ -100,63 +113,45 @@ button { font: inherit; color: inherit; }
 /* the centre vault of each family; the side vaults are in desktop.css and phone.css */
 /*@GEOMETRY:centre@*/
 
-/* ---------- ambient breathing ----------
-   Each vault widens about the vertical axis through its own cusp tip and narrows again. The tip
-   never moves, so it stays under its label; the flanks swing, so the overprinted shapes between the
-   vaults open and close. (A uniform scale from the tip barely shows: a cusp scaled about its own
-   point lands almost on itself.) Scale never drops below 1 and every box bleeds past the plate, so
-   no edge can open. The left and right fields share one clock (the plate stays symmetrical); the
-   centre runs against them. */
-@keyframes swell  { from { transform: scale(1); } to { transform: scale(1.07, 1); } }
-@keyframes settle { from { transform: scale(1.11, 1); } to { transform: scale(1); } }
-@keyframes swell-phone { from { transform: scale(1); } to { transform: scale(1.14, 1); } }
+/* ---------- breathing ----------
+   Every arc is scaled about its own cusp tip (its transform origin), so the tip never moves and
+   stays under its label. One end of a breath is wide and shallow (x up), the other slim and steep
+   (x down, y up): the flanks swing a long way and the overprints between the arcs open and close.
+   All three arcs of a colour family breathe in the same direction. The two families are out of
+   step: the orange family runs ahead of the blue by .7s / --speed (1.4 s on the landing page),
+   about a sixth of a full breath, so orange reaches each end first. The side boxes bleed 30% past
+   each page edge and y only ever grows away from the plate, so no edge opens.
+   Pure CSS: it runs without JavaScript, and nothing but transform is animated. */
+@keyframes breathe {
+  from { transform: scale(max(.76, calc(1 - .05 * var(--breath))), calc(1 + .08 * var(--breath))); }
+  to   { transform: scale(calc(1 + .15 * var(--breath)), 1); }
+}
+@keyframes breathe-c {
+  from { transform: scale(max(.64, calc(1 - .07 * var(--breath))), calc(1 + .1 * var(--breath))); }
+  to   { transform: scale(calc(1 + .2 * var(--breath)), 1); }
+}
+/* phone: the two side arcs are one field, so it breathes in depth only, about the line through
+   both tips; the tips stay put and the shoulders and the crossing rise and fall */
+@keyframes breathe-pair { from { transform: scale(1); } to { transform: scale(1, calc(1 + .12 * var(--breath))); } }
 
+/* TUNE HERE. Two numbers set the breathing:
+   --breath  how far the arcs open and close around their fixed tips. 0 is still, 4 is dramatic.
+   --speed   how fast. One full breath (out and back) takes 4.4s / --speed: 1 is 4.4 s, .5 is 8.8 s.
+   The first line is the strips of the inner pages (calm), the second the landing poster.
+   Limit on the desktop layout: from --breath 1.8 up, at the slim end of a breath, the paper beside
+   each side arc reaches the top and bottom corners of the page (a few pixels of paper at 1.9, a
+   wide notch at 4). Going past that needs the side arcs redrawn in scripts/geometry.ts. */
+:root { --breath: 1.2; --speed: .45; }
+.poster { --breath: 1.7; --speed: .5; }
 @media (prefers-reduced-motion: no-preference) {
-  .f-tl, .f-tr { animation: swell 17s ease-in-out -3s infinite alternate; }
-  .f-tc        { animation: settle 14s ease-in-out -8s infinite alternate; }
-  .f-bl, .f-br { animation: swell 20s ease-in-out -12s infinite alternate; }
-  .f-bc        { animation: settle 15s ease-in-out -2s infinite alternate; }
+  .f-tl, .f-tr, .f-bl, .f-br { animation: breathe calc(2.2s / var(--speed)) cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+  /* the centre runs the same way as the sides: slim when they are slim, wide when they are wide */
+  .f-tc, .f-bc { animation: breathe-c calc(2.2s / var(--speed)) cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+  .f-bl, .f-br, .f-bc { animation-delay: calc(-.7s / var(--speed)); }   /* orange runs this far ahead of blue */
 }
-/* weak or touch devices, and short landscape screens: two moving fields, the centre of each family */
-@media (pointer: coarse), (max-height: 520px) {
-  .plate > .f-tl, .plate > .f-tr, .plate > .f-bl, .plate > .f-br { animation: none; }
-}
-/* stopped by the Pause motion button, when the tab is hidden, and for plates scrolled out of view */
-:root[data-motion="off"] .plate > i,
+/* held while the tab is hidden and for plates scrolled out of view (shared/motion.ts sets these) */
 :root[data-hidden] .plate > i,
 .plate[data-off] > i { animation-play-state: paused; }
-
-/* ---------- pause control ---------- */
-.motion {
-  --track: .24em;
-  appearance: none;
-  display: inline-flex; align-items: center; justify-content: center; gap: .8em;
-  min-width: 2.75rem; min-height: 2.75rem;
-  padding: 0 .25rem;
-  border: 0; border-radius: 2px;
-  background: none;
-  color: var(--ink-deep);
-  font-weight: 560;
-  font-size: .6875rem;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.motion::before {            /* two bars while running, a play triangle once paused */
-  content: '';
-  flex: none;
-  width: .625rem; height: .75rem;
-  border: solid currentColor;
-  border-width: 0 .2rem;
-}
-:root[data-motion="off"] .motion::before {
-  width: 0; height: 0;
-  border-width: .4rem 0 .4rem .65rem;
-  border-color: transparent transparent transparent currentColor;
-}
-.motion:hover .motion__text { text-decoration: underline; text-underline-offset: .5em; }
-.motion--icon .motion__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (prefers-reduced-motion: reduce) { .motion { display: none; } }
 
 /* ================= landing: the poster ================= */
 /* --h, --top, --bot and --tip-gap are set per device */
@@ -198,7 +193,6 @@ button { font: inherit; color: inherit; }
   line-height: 1;
   color: var(--ink-deep);
 }
-.poster .motion { position: absolute; }
 
 /* ================= inner pages: documents ================= */
 .site, .foot { --band: clamp(4rem, 8.4vw, 7.5rem); }
@@ -225,7 +219,8 @@ button { font: inherit; color: inherit; }
 .site__nav a[aria-current="page"]::after {      /* current page: a bar, not a colour change */
   content: '';
   position: absolute; left: 0; right: var(--track); bottom: .45rem;
-  height: 2px; background: var(--ink);
+  /* drawn as a border, which forced colours keep; a background would be painted over */
+  height: 0; border-bottom: 2px solid var(--ink);
 }
 
 .title { font-weight: 560; line-height: 1.2; }
@@ -254,7 +249,7 @@ button { font: inherit; color: inherit; }
   letter-spacing: .015em;
 }
 .meta { margin-top: .7rem; color: var(--ink-2); font-size: .9375rem; line-height: 1.5; }
-.aside { margin-top: .6rem; color: var(--ink-2); font-size: .875rem; line-height: 1.45; }
+.aside { margin-top: .6rem; color: var(--ink-2); font-size: .875rem; line-height: 1.45; overflow-wrap: anywhere; }   /* it can hold an address */
 .lead { font-size: 1.3125rem; line-height: 1.45; text-wrap: pretty; }
 .how { margin-top: .9rem; color: var(--ink-2); text-wrap: pretty; }
 .links { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: .25rem 2rem; font-weight: 600; font-size: 1rem; }
@@ -318,6 +313,7 @@ button { font: inherit; color: inherit; }
   color: var(--paper);
   transform: translate3d(calc(100% - var(--x, 0px)), 0, 0);
 }
+.cipher__read::before { content: attr(data-note); }   /* the sheet's copy of the note: see parts.ts */
 .cipher[data-decoded="true"] { --x: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   /* the slide belongs to the Decode button and to the sheet letting go; following the pointer is direct */
@@ -352,6 +348,9 @@ button { font: inherit; color: inherit; }
 .decode[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 
 /* ---------- contact: form controls (the grid they sit in is per device) ---------- */
+/* the meeting request is one centred column: heading, rule and form share it */
+.page--meeting .title { text-align: center; text-indent: var(--track); }
+.page--meeting .title, .page--meeting .register { max-width: 43rem; margin-inline: auto; }
 .form { display: grid; }
 .field { min-width: 0; }
 .form__end, .times { grid-column: 1 / -1; }
@@ -420,8 +419,9 @@ button { font: inherit; color: inherit; }
 .btn {
   appearance: none;
   min-height: 3.25rem;
-  padding: 0 2em;
-  border: 0; border-radius: 2px;
+  /* the border cannot be seen here; in forced colours it is the button's only outline */
+  padding: 0 calc(2em - 2px);
+  border: 2px solid transparent; border-radius: 2px;
   background: var(--ultra);
   color: #fff;
   font: 600 1.0625rem/1 var(--sans);
@@ -430,15 +430,29 @@ button { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .btn:hover { background: #142fa3; }
+.btn:disabled { background: var(--ink-2); cursor: default; }
 .sent { font: 600 1rem/1.3 var(--sans); font-stretch: 108%; }
+
+/* the request's outcome: an error under its field, the email fallback under the button, and the
+   block that takes the form's place on the page a post without scripts gets back */
+.hp, .result + .form { display: none; }
+.error, .fallback, .result { font: 400 1rem/1.5 var(--sans); font-stretch: 108%; letter-spacing: .015em; }
+.error { margin-top: .45rem; font-weight: 600; }
+.field [aria-invalid="true"] { box-shadow: 0 1.5px 0 var(--ink); }
+.fallback { margin-top: .4rem; }
+.fallback a, .result a { display: inline-block; padding-block: .625rem; }   /* 44px to tap */
+.result > * + * { margin-top: .5rem; }
+.result__head { font-weight: 600; font-size: 1.1875rem; }
+.result ul { padding-left: 1.2em; list-style: disc; }
 
 /* ---------- resume: the head of the page; the rest is the register ---------- */
 .resume__role { margin-top: .9rem; color: var(--ink-2); font: 500 1.0625rem/1.4 var(--sans); font-stretch: 108%; letter-spacing: .015em; }
 /* four addresses and the PDF link: one line on a desktop, and rows that touch where they wrap */
-.resume__contact { margin-top: .35rem; gap: 0 1.5rem; }
+.resume__contact { margin-top: .35rem; gap: 0 1.5rem; overflow-wrap: anywhere; }
 
 /* foot */
 .foot__bar {
+  overflow-wrap: anywhere;   /* at a much enlarged text size the address breaks, not the page */
   padding-block: 1rem 1.25rem;
   border-top: 1px solid var(--rule);
   font: 500 1rem/1.4 var(--sans);
@@ -446,3 +460,15 @@ button { font: inherit; color: inherit; }
   letter-spacing: .015em;
 }
 .foot__bar a { color: inherit; display: inline-flex; align-items: center; min-height: 2.75rem; }
+
+/* ---------- forced colours (Windows contrast themes) ----------
+   Every colour is replaced and the hatch is dropped. Three things would then be lost or given
+   away: the pressed state of Decode, the note (which would sit on the plate in plain text before
+   it is decoded) and the select arrows, drawn in a fixed ink. Last in the file, so that these win
+   over the rules above of the same weight. The Send button and the current-page bar need nothing
+   here: each has a border, which forced colours keep. */
+@media (forced-colors: active) {
+  .decode[aria-pressed="true"] { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText; }
+  .cipher__note { visibility: hidden; }   /* the sheet still carries its copy across when decoded */
+  .field select { appearance: auto; background-image: none; }
+}

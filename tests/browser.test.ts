@@ -6,9 +6,31 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { site } from '../content/site';
 import { DIST } from '../scripts/build';
-import { chromePath, launchChrome, serveStatic, type Browser, type StaticServer } from '../scripts/chrome';
+import { chromePath, freezeFields, launchChrome, serveStatic, sleep, type Browser, type StaticServer } from '../scripts/chrome';
 
 const fields = `document.getAnimations().map((a) => a.playState)`;
+/** Each field of the poster: its scale, where its transform origin sits in the plate, and its clock. */
+const poster = `[...document.querySelectorAll('.poster > i')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => {
+  const style = getComputedStyle(e);
+  const m = new DOMMatrix(style.transform);
+  const [ox, oy] = style.transformOrigin.split(' ').map(parseFloat);
+  const timing = e.getAnimations()[0]?.effect.getComputedTiming();
+  return { field: e.className, x: m.a, y: m.d, shift: Math.abs(m.b) + Math.abs(m.c) + Math.abs(m.e) + Math.abs(m.f), tipX: e.offsetLeft + ox, tipY: e.offsetTop + oy, duration: timing?.duration, delay: timing?.delay };
+})`;
+/** The owner's two numbers, and where the six labels sit: each cusp tip is one --tip-gap from its label. */
+const tuning = `(() => {
+  const p = document.querySelector('.poster');
+  const style = getComputedStyle(p);
+  const gap = parseFloat(style.getPropertyValue('--tip-gap')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const at = (e, top) => ({ x: e.offsetLeft, y: top ? e.offsetTop - gap : e.offsetTop + e.offsetHeight + gap });
+  return {
+    breath: Number(style.getPropertyValue('--breath')), speed: Number(style.getPropertyValue('--speed')),
+    top: [...document.querySelectorAll('.tips--top .tip')].map((e) => at(e, true)),
+    bot: [...document.querySelectorAll('.tips--bot .tip')].map((e) => at(e, false)),
+  };
+})()`;
+interface Field { field: string; x: number; y: number; shift: number; tipX: number; tipY: number; duration: number; delay: number }
+interface Tuning { breath: number; speed: number; top: { x: number; y: number }[]; bot: { x: number; y: number }[] }
 const display = (selector: string) => `[...document.querySelectorAll(${JSON.stringify(selector)})].map((e) => getComputedStyle(e).display)`;
 
 describe.skipIf(!chromePath())('in Chrome', { timeout: 60_000 }, () => {
@@ -26,39 +48,99 @@ describe.skipIf(!chromePath())('in Chrome', { timeout: 60_000 }, () => {
     await server?.close();
   });
 
-  it('pauses and resumes every field with the pause control, and remembers the choice', async () => {
+  it('breathes about fixed tips on the desktop, all three arcs of a family the same way', async () => {
     await browser.viewport(1440, 900);
     await browser.goto(url('/'));
-    await browser.evaluate(`localStorage.clear()`);
-    await browser.goto(url('/'));
     expect(await browser.evaluate(fields)).toEqual(Array(6).fill('running'));
-    expect(await browser.evaluate(`document.querySelector('.motion').textContent`)).toBe(site.labels.pauseMotion);
+    const t = await browser.evaluate<Tuning>(tuning);
+    expect(t.breath).toBeGreaterThan(0);
+    expect(t.speed).toBeGreaterThan(0);
+    const side = { slim: [Math.max(0.76, 1 - 0.05 * t.breath), 1 + 0.08 * t.breath], wide: [1 + 0.15 * t.breath, 1] };
+    const centre = { slim: [Math.max(0.64, 1 - 0.07 * t.breath), 1 + 0.1 * t.breath], wide: [1 + 0.2 * t.breath, 1] };
 
-    await browser.evaluate(`document.querySelector('.motion').click()`);
-    expect(await browser.evaluate(fields)).toEqual(Array(6).fill('paused'));
-    expect(await browser.evaluate(`document.documentElement.getAttribute('data-motion')`)).toBe('off');
-    expect(await browser.evaluate(`document.querySelector('.motion').textContent`)).toBe(site.labels.playMotion);
-    expect(await browser.evaluate(`document.querySelector('.motion').hasAttribute('aria-pressed')`)).toBe(false);
+    for (const [end, shape] of [[0, 'slim'], [1, 'wide']] as const) {
+      expect(await browser.evaluate(freezeFields(end))).toBe(6);
+      const now = await browser.evaluate<Field[]>(poster);
+      expect(now.map((f) => f.field)).toEqual(['f-tl', 'f-tr', 'f-tc', 'f-bl', 'f-br', 'f-bc']);
+      for (const f of now) {
+        const want = (f.field.endsWith('c') ? centre : side)[shape];
+        expect(f.x, `${f.field} x at end ${end}`).toBeCloseTo(want[0] ?? 0, 3);
+        expect(f.y, `${f.field} y at end ${end}`).toBeCloseTo(want[1] ?? 0, 3);
+        // a scale and nothing else: the origin is the only point that does not move
+        expect(f.shift, f.field).toBe(0);
+        expect(f.duration, f.field).toBeCloseTo(2200 / t.speed, 3);
+      }
+      // together: every arc is slim and steep at one end, wide and shallow at the other
+      expect(now.every((f) => (shape === 'slim' ? f.x < 1 && f.y > 1 : f.x > 1 && f.y === 1))).toBe(true);
+      // the origin of each field is its cusp tip, one --tip-gap from its label
+      const tips = [t.top[0], t.top[2], t.top[1], t.bot[0], t.bot[2], t.bot[1]];
+      now.forEach((f, i) => {
+        expect(Math.abs(f.tipX - (tips[i]?.x ?? 0)), `${f.field} tip x`).toBeLessThan(1);
+        expect(Math.abs(f.tipY - (tips[i]?.y ?? 0)), `${f.field} tip y`).toBeLessThan(1);
+      });
+    }
 
-    // The stored choice is applied by the first script, before DOMContentLoaded.
-    const probe = await browser.send<{ identifier: string }>('Page.addScriptToEvaluateOnNewDocument', {
-      source: `document.addEventListener('DOMContentLoaded', () => { window.__atReady = document.documentElement.getAttribute('data-motion'); });`,
-    });
+    // the orange family follows the blue by a third of a breath
+    await browser.goto(url('/'));
+    const live = await browser.evaluate<Field[]>(poster);
+    expect(live.slice(0, 3).map((f) => f.delay)).toEqual([0, 0, 0]);
+    for (const f of live.slice(3)) expect(f.delay, f.field).toBeCloseTo(-700 / t.speed, 3);
+  });
+
+  it('breathes on a phone too: the pair field in depth only, the centre with it', async () => {
+    await browser.viewport(390, 844);
+    await browser.goto(url('/'));
+    expect(await browser.evaluate(`innerWidth`)).toBe(390);
+    expect(await browser.evaluate(fields)).toEqual(Array(4).fill('running'));
+    const t = await browser.evaluate<Tuning>(tuning);
+    const steep = [Math.max(0.64, 1 - 0.07 * t.breath), 1 + 0.1 * t.breath];
+
+    expect(await browser.evaluate(freezeFields(0))).toBe(4);
+    let now = await browser.evaluate<Field[]>(poster);
+    expect(now.map((f) => f.field)).toEqual(['f-tl', 'f-tc', 'f-bl', 'f-bc']);
+    expect(now.map((f) => [+f.x.toFixed(3), +f.y.toFixed(3)])).toEqual([[1, 1], [+(1 + 0.2 * t.breath).toFixed(3), 1], [1, 1], [+(1 + 0.2 * t.breath).toFixed(3), 1]]);
+
+    expect(await browser.evaluate(freezeFields(1))).toBe(4);
+    now = await browser.evaluate<Field[]>(poster);
+    for (const f of now) {
+      const want = f.field.endsWith('c') ? steep : [1, 1 + 0.12 * t.breath];
+      expect(f.x, `${f.field} x`).toBeCloseTo(want[0] ?? 0, 3);
+      expect(f.y, `${f.field} y`).toBeCloseTo(want[1] ?? 0, 3);
+      expect(f.shift, f.field).toBe(0);
+    }
+    // all four are at their steepest at the same moment
+    expect(now.every((f) => f.y > 1)).toBe(true);
+    // the pair field turns about the line through its two tips, which are the side labels' tips
+    for (const f of [now[0], now[2]]) expect(Math.abs((f?.tipY ?? 0) - ((f?.field === 'f-tl' ? t.top[0]?.y : t.bot[0]?.y) ?? 0)), f?.field).toBeLessThan(1);
+    // the centre tip is on the centre line; its label steps down on a short phone, so only x is checked
+    for (const f of [now[1], now[3]]) expect(Math.abs((f?.tipX ?? 0) - 195), f?.field).toBeLessThan(1);
+
+    // the shallow strips of the inner pages hold still on a phone
     await browser.goto(url('/work/'));
-    await browser.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: probe.identifier });
-    expect(await browser.evaluate(`window.__atReady`)).toBe('off');
-    expect(await browser.evaluate(fields)).toEqual(Array(6).fill('paused'));
-    expect(await browser.evaluate(`document.querySelector('.motion').title`)).toBe(site.labels.playMotion);
+    expect(await browser.evaluate(fields)).toEqual([]);
+  });
 
-    // Resumed: the band in view runs again. The one at the foot of the page is off screen, and a
-    // plate out of view stays paused.
-    await browser.evaluate(`document.querySelector('.motion').click()`);
+  it('rests a plate that is scrolled out of view', async () => {
+    await browser.viewport(1440, 900);
+    await browser.goto(url('/work/'));
     const band = (name: string) => `[...document.querySelectorAll('.band--${name} > i')].flatMap((e) => e.getAnimations().map((a) => a.playState))`;
     expect(await browser.evaluate(band('top'))).toEqual(Array(3).fill('running'));
     expect(await browser.evaluate(band('bot'))).toEqual(Array(3).fill('paused'));
-    expect(await browser.evaluate(`document.documentElement.hasAttribute('data-motion')`)).toBe(false);
-    expect(await browser.evaluate(`localStorage.getItem('motion')`)).toBe('on');
-    await browser.evaluate(`localStorage.clear()`);
+    await browser.evaluate(`scrollTo(0, document.documentElement.scrollHeight)`);
+    await sleep(300);
+    expect(await browser.evaluate(band('top'))).toEqual(Array(3).fill('paused'));
+    expect(await browser.evaluate(band('bot'))).toEqual(Array(3).fill('running'));
+    expect(await browser.evaluate(`document.querySelector('.band--top').hasAttribute('data-off')`)).toBe(true);
+  });
+
+  it('has no pause control and stores nothing', async () => {
+    await browser.viewport(1440, 900);
+    for (const path of ['/', '/work/', '/contact/']) {
+      await browser.goto(url(path));
+      expect(await browser.evaluate(`document.querySelectorAll('.motion, [data-play], [data-motion]').length`), path).toBe(0);
+      expect(await browser.evaluate(`document.documentElement.hasAttribute('data-motion') || document.documentElement.hasAttribute('data-phase')`), path).toBe(false);
+      expect(await browser.evaluate(`localStorage.getItem('motion')`), path).toBe(null);
+    }
   });
 
   it('holds the fields still when the page loads in a hidden tab', async () => {
@@ -72,19 +154,17 @@ describe.skipIf(!chromePath())('in Chrome', { timeout: 60_000 }, () => {
     expect(await browser.evaluate(fields)).toEqual(Array(6).fill('paused'));
   });
 
-  it('moves two fields on a phone and none under reduced motion', async () => {
-    await browser.viewport(390, 844);
-    await browser.goto(url('/'));
-    expect(await browser.evaluate(`innerWidth`)).toBe(390);
-    expect(await browser.evaluate(fields)).toEqual(['running', 'running']);
-
+  it('moves nothing under reduced motion', async () => {
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     try {
       for (const [w, h] of [[390, 844], [1440, 900]] as const) {
         await browser.viewport(w, h);
-        await browser.goto(url('/'));
-        expect(await browser.evaluate(fields), `${w}`).toEqual([]);
-        expect(await browser.evaluate(display('.motion')), `${w}`).toEqual(['none']);
+        for (const path of ['/', '/work/']) {
+          await browser.goto(url(path));
+          expect(await browser.evaluate(fields), `${path} ${w}`).toEqual([]);
+          // at rest: no field carries a transform
+          expect(await browser.evaluate(`[...document.querySelectorAll('.plate > i')].every((e) => getComputedStyle(e).transform === 'none')`), `${path} ${w}`).toBe(true);
+        }
       }
     } finally {
       await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
@@ -172,24 +252,25 @@ describe.skipIf(!chromePath())('in Chrome', { timeout: 60_000 }, () => {
     expect(await browser.evaluate(display('#add-time'))).toEqual(['none']);
   });
 
-  it('works with JavaScript off: no dead buttons, three time rows, still fields', async () => {
+  it('works with JavaScript off: no dead buttons, three time rows, and the fields still breathe', async () => {
     await browser.send('Emulation.setScriptExecutionDisabled', { value: true });
     try {
       await browser.viewport(1440, 900);
       await browser.goto(url('/contact/'));
       expect(await browser.evaluate(display('.time'))).toEqual(['grid', 'grid', 'grid']);
-      expect(await browser.evaluate(display('#add-time, .motion'))).toEqual(['none', 'none']);
-      expect(await browser.evaluate(fields)).toEqual([]);
+      expect(await browser.evaluate(display('#add-time'))).toEqual(['none']);
+      // CSS alone moves the fields. With no script nothing rests the band at the foot of the page.
+      expect(await browser.evaluate(fields)).toEqual(Array(6).fill('running'));
 
       await browser.goto(url('/work/'));
-      expect(await browser.evaluate(display('.decode, .motion, .only-pointer'))).toEqual(['none', 'none', 'none']);
+      expect(await browser.evaluate(display('.decode, .only-pointer'))).toEqual(['none', 'none']);
       expect(await browser.evaluate(`document.querySelector('.cipher__note').textContent`)).toBe(site.cipher.note);
 
       for (const [w, h] of [[1440, 900], [390, 844]] as const) {
         await browser.viewport(w, h);
         await browser.goto(url('/'));
-        expect(await browser.evaluate(display('.motion')), `${w}`).toEqual(['none']);
-        expect(await browser.evaluate(fields), `${w}`).toEqual([]);
+        expect(await browser.evaluate(fields), `${w}`).toEqual(Array(w < 641 ? 4 : 6).fill('running'));
+        expect(await browser.evaluate(`document.documentElement.hasAttribute('data-hidden')`), `${w}`).toBe(false);
         expect(await browser.evaluate(`document.querySelectorAll('.tip').length`)).toBe(6);
       }
     } finally {

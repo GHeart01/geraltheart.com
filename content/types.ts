@@ -52,8 +52,11 @@ export interface Education {
   id: string;
   degree: string;
   school: string;
+  /** As printed. A degree that is not finished says so here, for example "(expected)". */
   dates: string;
   gpa: string;
+  /** True while the degree is not finished. Structured data then does not call the person an alumnus of the school. */
+  inProgress?: boolean;
 }
 
 export interface SkillGroup {
@@ -83,10 +86,13 @@ export interface CipherText {
   /** Shown only where a fine pointer can slide the sheet. */
   pointerHint: string;
   button: string;
+  /** The line under the figure about public/plate.png. "{image}" and "{decoder}" become the links. */
+  image: string;
+  imageLink: Link;
+  decoderLink: Link;
 }
 
 export interface MeetingText {
-  intro: string;
   name: string;
   email: string;
   topic: string;
@@ -107,14 +113,28 @@ export interface MeetingText {
   /** First and last start time offered, 24-hour "HH:MM", in half-hour steps. */
   startRange: [string, string];
   addTime: string;
+  /** Shown when the visitor's zone is not known (scripts off): the times are read in the owner's zone. */
   zoneFallback: string;
   /** "{zone}" is replaced with the visitor's time zone name. */
   zoneTemplate: string;
   note: string;
+  /** Label of the field that people never see and programs that fill every field do. */
+  honeypot: string;
   send: string;
-  /** Shown when the request could not be sent. */
-  unavailable: string;
+  sending: string;
   sent: string;
+  /** Shown when fields need correcting. */
+  invalid: string;
+  /** Shown when the request could not be sent from the page; the two links below follow it. */
+  unavailable: string;
+  byEmail: string;
+  calendarFile: string;
+  /** The title of the event in that file. The file is for the visitor's own calendar, so it names the owner. */
+  calendarTitle: string;
+  /** The page a form posted without scripts gets back: heading, advice and a link to start again. */
+  notSent: string;
+  goBack: string;
+  again: string;
 }
 
 export interface Site {
@@ -129,8 +149,6 @@ export interface Site {
   labels: {
     navPages: string;
     navElsewhere: string;
-    pauseMotion: string;
-    playMotion: string;
     resumePdf: string;
     /** Alternative text of the share image (og:image). */
     shareImageAlt: string;
@@ -148,4 +166,6 @@ export interface Site {
   education: Education[];
   skills: SkillGroup[];
   meeting: MeetingText;
+  /** The line under the meeting form for AI agents. "{mcp}" becomes the address of the MCP server. */
+  agents: { mcpNote: string };
 }

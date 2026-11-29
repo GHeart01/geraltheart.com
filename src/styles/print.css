@@ -10,7 +10,7 @@
 html, body { background: #fff; }
 body { display: block; min-height: 0; font-size: 9.5pt; line-height: 1.4; }
 /* .links .resume__pdf, not .resume__pdf alone: `.links a` in site.css sets a display of its own */
-.site, .foot, .motion, .links .resume__pdf { display: none; }
+.site, .foot, .links .resume__pdf { display: none; }
 a { color: inherit; text-decoration: none; }
 
 .wrap { width: auto; }

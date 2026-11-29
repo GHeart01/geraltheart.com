@@ -6,6 +6,7 @@ import { site } from '../content/site';
 import type { PageId } from '../content/types';
 import { DIST, copyPublic } from '../scripts/build';
 import { PAGE_IDS, RESUME_PDF_PATH, SHARE_IMAGE, outputFile, renderPage, type Assets } from '../src/render/index';
+import { DESKTOP_MEDIA, PHONE_MEDIA } from '../src/render/layout';
 
 const read = (file: string) => readFileSync(join(DIST, file), 'utf8');
 const text = (html: string) =>
@@ -44,7 +45,7 @@ const MAIN_CONTENT: Record<PageId, string[]> = {
     ...site.education.flatMap((e) => [e.degree, e.school]),
     ...site.skills.flatMap((s) => [s.label, s.items.join(', ')]),
   ],
-  contact: [site.meeting.intro, site.meeting.name, site.meeting.email, site.meeting.send],
+  contact: [site.meeting.name, site.meeting.email, site.meeting.send],
   resume: [
     site.profile.summary,
     site.profile.email,
@@ -71,7 +72,9 @@ describe.each(PAGE_IDS)('page %s', (id) => {
     expect(html).toContain(`<link rel="canonical" href="${site.origin}${meta.path}">`);
     const description = /<meta name="description" content="([^"]+)">/.exec(html)?.[1] ?? '';
     expect(description.length).toBeGreaterThan(40);
-    expect(html).toContain('<link rel="alternate" type="text/markdown" href="/index.md">');
+    // /index.md is the markdown version of the landing page and of the resume, and of no other page.
+    expect(html.includes('<link rel="alternate" type="text/markdown" href="/index.md">')).toBe(id === 'home' || id === 'resume');
+    expect(html).toContain('<link rel="describedby" href="/llms.txt">');
     expect(html).toContain(`<meta property="og:url" content="${site.origin}${meta.path}">`);
   });
 
@@ -93,14 +96,29 @@ describe.each(PAGE_IDS)('page %s', (id) => {
       const file = ref.endsWith('/') ? `${ref}index.html` : ref;
       expect(existsSync(join(DIST, file)), ref).toBe(true);
     }
-    expect(html).toMatch(/<link rel="stylesheet" href="\/assets\/desktop-[A-Z0-9]+\.css" media="\(min-width: 641px\)">/);
+    expect(html).toMatch(/<link rel="stylesheet" href="\/assets\/desktop-[A-Z0-9]+\.css" media="not all and \(max-width: 640px\)">/);
     expect(html).toMatch(/<link rel="stylesheet" href="\/assets\/phone-[A-Z0-9]+\.css" media="\(max-width: 640px\)">/);
+    // The two queries are exact opposites, so every width gets one layout, a fractional width
+    // such as 640.6px (a zoomed desktop browser) included. "(min-width: 641px)" left that gap.
+    expect(DESKTOP_MEDIA).toBe(`not all and ${PHONE_MEDIA}`);
+    expect(html).not.toContain('min-width: 641px');
+    // The script that chooses the desktop file asks the same question as the stylesheet links.
+    const boot = readFileSync(join(DIST, /src="(\/assets\/boot-[A-Z0-9]+\.js)"/.exec(html)?.[1] ?? ''), 'utf8');
+    expect(boot).toContain(`!matchMedia("${PHONE_MEDIA}").matches`);
+    expect(boot).not.toContain('min-width');
     expect(html).toMatch(/<script type="module" src="\/assets\/boot-[A-Z0-9]+\.js"><\/script>/);
   });
 
   it('preloads its fonts as the stylesheet requests them', () => {
     const preloads = html.match(/<link rel="preload"[^>]*>/g) ?? [];
-    expect(preloads).toHaveLength(id === 'home' ? 1 : 2);
+    // The landing poster and the meeting form show no prose, so they neither preload the serif
+    // nor name it as the body's family (WebKit fetches a body font no text uses).
+    const sansOnly = id === 'home' || id === 'contact';
+    expect(preloads).toHaveLength(sansOnly ? 1 : 2);
+    expect(html.includes('<body class="no-serif">')).toBe(sansOnly);
+    expect(html.includes('<body>')).toBe(!sansOnly);
+    if (sansOnly) expect(preloads.join()).not.toContain('stix-two-text');
+    expect(builtCss('site')).toContain('.no-serif{font-family:var(--sans)}');
     const fontFaces = builtCss('site').match(/@font-face\{[^}]*\}/g) ?? [];
     expect(fontFaces).toHaveLength(2);
     for (const tag of preloads) {
@@ -112,20 +130,20 @@ describe.each(PAGE_IDS)('page %s', (id) => {
     }
   });
 
-  it('degrades without JavaScript: no dead buttons, all three time rows, still fields', () => {
-    const block =
-      '<noscript><style>.motion,.decode,.add{display:none}.time[hidden]{display:grid}.plate>i{animation:none}</style></noscript>';
+  it('degrades without JavaScript: no dead buttons, all three time rows, fields left to breathe', () => {
+    const block = '<noscript><style>.decode,.add{display:none}.time[hidden]{display:grid}</style></noscript>';
     expect(html).toContain(block);
     // It overrides rules of equal weight in the stylesheets, so it has to come after them.
     expect(html.indexOf(block)).toBeGreaterThan(html.lastIndexOf('<link rel="stylesheet"'));
     expect(html.indexOf(block)).toBeLessThan(html.indexOf('</head>'));
+    // The fields move by CSS alone, so nothing here may hold them still.
+    expect(html).not.toMatch(/<noscript>[^]*animation[^]*<\/noscript>/);
   });
 
-  it('gives the pause control a name and no pressed state', () => {
-    const button = /<button class="motion[^>]*>/.exec(html)?.[0] ?? '';
-    expect(button).toContain(`data-play="${site.labels.playMotion}"`);
-    expect(button).not.toContain('aria-pressed');
-    expect(html).toContain(`<span class="motion__text">${site.labels.pauseMotion}</span>`);
+  it('has no pause control', () => {
+    expect(html).not.toMatch(/class="motion\b/);
+    expect(html).not.toMatch(/motion__text|data-play|data-motion/);
+    expect(html).not.toMatch(/(pause|play) motion/i);
   });
 
   it('names the share image', () => {
@@ -137,7 +155,7 @@ describe.each(PAGE_IDS)('page %s', (id) => {
   });
 
   it('carries its main content in the HTML', () => {
-    const body = text(html.slice(html.indexOf('<body>')));
+    const body = text(html.slice(html.search(/<body[\s>]/)));
     for (const piece of MAIN_CONTENT[id]) expect(body).toContain(piece);
   });
 
@@ -241,6 +259,13 @@ describe('site', () => {
     const work = read('work/index.html');
     expect(work).toContain(`<p class="cipher__note" aria-hidden="true">${site.cipher.note}</p>`);
     expect(work).toContain('<p class="vh" id="cipher-status" role="status"></p>');
+  });
+
+  it('has the cipher note in the page\u2019s text once: the sheet\u2019s copy is drawn by the stylesheet', () => {
+    const work = read('work/index.html');
+    expect(stripped(work).split(site.cipher.note)).toHaveLength(2);
+    expect(work).toContain(`<div class="cipher__sheet" aria-hidden="true"><p class="cipher__read" data-note="${site.cipher.note}"></p></div>`);
+    expect(builtCss('site')).toContain('.cipher__read:before{content:attr(data-note)}');
   });
 
   it('requires a date and a start time for the first proposed time only', () => {

@@ -13,7 +13,8 @@
  *          device's chunk.
  *   Fonts  the woff2 files named in the stylesheets the page links, at file size (woff2 is
  *          already compressed).
- *   Grain  url() images in those stylesheets, at file size. None exist until the texture work.
+ *   Grain  url() images in those stylesheets, at file size: the paper grain tile, /grain.webp,
+ *          which site.css names with a version query that is ignored here.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';

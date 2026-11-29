@@ -10,7 +10,10 @@ export interface DocumentOptions {
   meta: Pick<PageMeta, 'title' | 'description'>;
   /** Set for the five real pages: adds the canonical link, Open Graph tags and JSON-LD. */
   page?: PageId;
-  /** The landing page sets only tracked capitals, so it does not need the serif preloaded. */
+  /**
+   * False for a page that shows no prose (the landing poster, the meeting form): the serif is not
+   * preloaded, and the body is set in the sans family so that no engine has a reason to fetch it.
+   */
   serif?: boolean;
   /** Adds the print stylesheet. */
   print?: boolean;
@@ -19,15 +22,28 @@ export interface DocumentOptions {
 }
 
 /**
- * Without JavaScript the pages keep all their content, but four things would be wrong: the pause,
- * Decode and "add another time" buttons would do nothing, two of the three time rows would stay
- * hidden, and the fields would move with no way to stop them. This block, which a browser applies
- * only when scripts are off, removes the dead buttons, shows all three rows and holds the fields
- * still. It must come after the stylesheet links, because it overrides rules of equal weight.
+ * Without JavaScript the pages keep all their content, but two things would be wrong: the Decode
+ * and "add another time" buttons would do nothing, and two of the three time rows would stay
+ * hidden. This block, which a browser applies only when scripts are off, removes the dead buttons
+ * and shows all three rows. It must come after the stylesheet links, because it overrides rules of
+ * equal weight. The colour fields are not touched: they breathe by CSS alone, with or without
+ * scripts.
+ *
+ * It is the only inline style on the site, and the Content-Security-Policy allows it by the hash
+ * of exactly this text (public/_headers, and PAGE_CSP in worker/meeting.ts). Change a character
+ * here and both must carry the new hash; tests/headers.test.ts prints it.
  */
-const NO_SCRIPT = raw(
-  '<noscript><style>.motion,.decode,.add{display:none}.time[hidden]{display:grid}.plate>i{animation:none}</style></noscript>',
-);
+export const NO_SCRIPT_STYLE = '.decode,.add{display:none}.time[hidden]{display:grid}';
+const NO_SCRIPT = raw(`<noscript><style>${NO_SCRIPT_STYLE}</style></noscript>`);
+
+/**
+ * The two device stylesheets are linked with queries that are exact opposites, so one of them
+ * always applies. "(min-width: 641px)" would not do for the desktop: a zoomed desktop browser can
+ * report a width such as 640.6px, which is neither 640 or less nor 641 or more, and the page would
+ * get no layout at all. boot.ts asks the same question.
+ */
+export const PHONE_MEDIA = '(max-width: 640px)';
+export const DESKTOP_MEDIA = `not all and ${PHONE_MEDIA}`;
 
 /** A complete HTML document. */
 export function document(o: DocumentOptions): string {
@@ -37,6 +53,7 @@ export function document(o: DocumentOptions): string {
   const head = html`<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
+<meta name="theme-color" content="#f6f1e6">
 <title>${meta.title}</title>
 <meta name="description" content="${meta.description}">
 ${o.noindex ? html`<meta name="robots" content="noindex">\n` : ''}${
@@ -64,11 +81,11 @@ ${
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<link rel="alternate" type="text/markdown" href="/index.md">
+${o.page === 'home' || o.page === 'resume' ? html`<link rel="alternate" type="text/markdown" href="/index.md">\n` : ''}<link rel="describedby" href="/llms.txt">
 <link rel="preload" as="font" type="font/woff2" href="${assets.fonts.sans}" crossorigin>
 ${o.serif === false ? '' : html`<link rel="preload" as="font" type="font/woff2" href="${assets.fonts.serif}" crossorigin>\n`}<link rel="stylesheet" href="${assets.css.site}">
-<link rel="stylesheet" href="${assets.css.desktop}" media="(min-width: 641px)">
-<link rel="stylesheet" href="${assets.css.phone}" media="(max-width: 640px)">
+<link rel="stylesheet" href="${assets.css.desktop}" media="${DESKTOP_MEDIA}">
+<link rel="stylesheet" href="${assets.css.phone}" media="${PHONE_MEDIA}">
 ${o.print ? html`<link rel="stylesheet" href="${assets.css.print}" media="print">\n` : ''}${NO_SCRIPT}
 ${o.page ? raw(jsonLd(o.page, site) + '\n') : ''}<script type="module" src="${assets.js.boot}"></script>`;
 
@@ -77,7 +94,7 @@ ${o.page ? raw(jsonLd(o.page, site) + '\n') : ''}<script type="module" src="${as
 <head>
 ${head}
 </head>
-<body>
+<body${o.serif === false ? raw(' class="no-serif"') : ''}>
 
 ${o.body}
 
@@ -85,15 +102,6 @@ ${o.body}
 </html>
 `.value;
 }
-
-function motionButton(site: Site, icon: boolean): Markup {
-  const { pauseMotion, playMotion } = site.labels;
-  return icon
-    ? html`<button class="motion motion--icon caps" type="button" title="${pauseMotion}" data-play="${playMotion}"><span class="motion__text">${pauseMotion}</span></button>`
-    : html`<button class="motion caps" type="button" data-play="${playMotion}"><span class="motion__text">${pauseMotion}</span></button>`;
-}
-
-export const posterMotionButton = (site: Site): Markup => motionButton(site, false);
 
 /** Header band, wordmark and navigation of the inner pages. */
 export function siteHeader(site: Site, current?: PageId): Markup {
@@ -110,7 +118,6 @@ ${site.nav.map((id) => {
   return html`        <li><a class="caps" href="${p.path}"${id === current ? raw(' aria-current="page"') : ''}>${p.nav}</a></li>\n`;
 })}      </ul>
     </nav>
-    ${motionButton(site, true)}
   </div>
 </header>`;
 }

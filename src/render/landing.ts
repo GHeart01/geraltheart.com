@@ -1,7 +1,7 @@
 import type { Site } from '../../content/types';
 import type { Assets } from './assets';
 import { html } from './html';
-import { document, posterMotionButton } from './layout';
+import { document } from './layout';
 
 /** The landing poster: the name, six links and one credit line. */
 export function landing(site: Site, assets: Assets): string {
@@ -26,8 +26,6 @@ ${site.nav.map((id) => html`    <a class="tip caps" href="${pages[id].path}">${p
   </nav>
 
   <p class="credit caps">${profile.role} · ${profile.location.display}</p>
-
-  ${posterMotionButton(site)}
 </main>`;
 
   return document({ site, assets, meta: pages.home, page: 'home', serif: false, body });

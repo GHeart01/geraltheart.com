@@ -1,17 +1,20 @@
 /* phone.css: the layout for viewports 640px and narrower.
-   Linked with media="(max-width: 640px)". Fewer, deeper vaults; two moving fields; a stacked
+   Linked with media="(max-width: 640px)"; desktop.css is linked with the opposite query. Fewer, deeper vaults; two fields per family; a stacked
    wordmark; single-column pages; tap targets of 44px or more, form controls of 48px. */
 
 body { font-size: 1.0625rem; }
 
-/* two fields per family: both side vaults are one field here, and only the centre one moves */
+/* two fields per family: both side vaults are one field here, breathing in depth only */
 .f-tr, .f-br { display: none; }
 /*@GEOMETRY:phone@*/
-.plate > .f-tl, .plate > .f-bl { animation: none; }
-.poster > .f-tc, .poster > .f-bc { left: -20%; width: 140%; animation-name: swell-phone; }
-/* the shallow bands of the inner pages hold still on a phone: their travel there is under a pixel */
-.band > i { animation: none; }
-.site .motion { display: none; }
+.plate > .f-tl, .plate > .f-bl { animation-name: breathe-pair; }
+/* the pair is at its steepest at the end of its keyframes, the centre at its widest: run the
+   centre in reverse here, so all three arcs are slim and steep at the same moment */
+.plate > .f-tc, .plate > .f-bc { animation-direction: alternate-reverse; }
+.poster > .f-tc, .poster > .f-bc { left: -20%; width: 140%; }
+/* the shallow bands of the inner pages hold still on a phone: their travel there is under a pixel.
+   (.plate.band, not .band alone: it has to outweigh the two rules above) */
+.plate.band > i { animation: none; }
 
 /* ================= landing: the poster ================= */
 .poster {
@@ -21,7 +24,9 @@ body { font-size: 1.0625rem; }
   --tip-gap: .2rem;
 }
 .wordmark {
-  font-size: clamp(2rem, 9.25vw, 2.5rem);
+  /* never wider than the screen, whatever the reader's text size: from 320px up the 10vw cap is
+     above the size the clamp gives at the default text size, so it changes nothing there */
+  font-size: min(clamp(2rem, 9.25vw, 2.5rem), 10vw);
   line-height: 1.5;
   margin-top: -1.5em;
   word-spacing: 0;
@@ -37,12 +42,6 @@ body { font-size: 1.0625rem; }
 .tips--bot .tip:nth-child(2) { bottom: max(calc(var(--bot) + var(--tip-gap)), calc(var(--bot) * .8 + var(--tip-gap) + 2.75rem)); }
 
 .credit { --track: .2em; bottom: calc(var(--bot) * .1); font-size: .6875rem; letter-spacing: var(--track); font-stretch: 112%; }
-/* the pause control sits in the flat orange of the right shoulder, between the yellow and the
-   paper; there is no room for its label, so it is an icon with a hidden name */
-.poster .motion { right: 0; bottom: calc(var(--bot) * .275 - 1.375rem); }
-/* the button touches the plate's right edge, which clips an outset ring: draw it inside */
-.poster .motion:focus-visible { outline-offset: -4px; }
-.poster .motion .motion__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 340px) {
   .credit { --track: .12em; font-size: .625rem; }
 }
@@ -52,7 +51,8 @@ body { font-size: 1.0625rem; }
 .site__bar { flex-direction: column; gap: 0; padding-top: .25rem; }
 .site__mark { text-indent: var(--track); }
 .site__nav { margin-left: 0; }
-.site__nav ul { gap: 1.5rem; margin-right: calc(var(--track) * -1); }
+/* one row; at a much enlarged text size the links wrap instead of leaving the screen */
+.site__nav ul { flex-wrap: wrap; justify-content: center; gap: 0 1.5rem; margin-right: calc(var(--track) * -1); }
 .site__nav a { font-size: .75rem; --track: .24em; letter-spacing: var(--track); }
 
 .page { padding-block: 2.25rem 3.5rem; }
@@ -69,6 +69,20 @@ body { font-size: 1.0625rem; }
 .cipher { height: 5rem; }
 .cipher__note, .cipher__read { padding: 0 .9rem; font-size: clamp(1rem, 4.9vw, 1.1875rem); }
 .cipher__caption { flex-direction: column; align-items: stretch; gap: .75rem; }
+/* The two links inside the sentence under the plate. Padding on an inline box makes the area that
+   takes a tap 44px tall without moving a line of the text, but it must not reach over anything
+   else that takes one. So the first link grows upward only and the second downward only (padded
+   both ways, the second covered half of the first one's letters on the line above), and the
+   sentence keeps that much clear of the Decode button above it and of the links below it. */
+.cipher-fig + .cipher__caption { margin-block: 1.625rem .375rem; }
+.cipher__caption a:first-of-type { padding-top: 1.625rem; }
+.cipher__caption a:last-of-type { padding-bottom: 1.625rem; }
+/* Keyboard focus: the usual ring would follow the padded box and circle words of the line above,
+   so here the letters themselves are marked. The outline stays, transparent: a contrast theme
+   drops the background and gives the outline a colour of its own. */
+.cipher__caption a:focus-visible { outline-color: transparent; background: var(--ultra) content-box; color: var(--paper); border-radius: 0; }
+/* a word too long for the column at a much enlarged text size breaks instead of being cut off */
+.title, .name, .links { overflow-wrap: anywhere; }
 .decode { min-height: 3rem; }
 
 /* ---------- contact ---------- */

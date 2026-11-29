@@ -32,6 +32,74 @@
  * - Node.js: the build image defaults to Node.js 24 and reads another version from .nvmrc or
  *   .node-version in the root directory, or from a NODE_VERSION build variable. .nvmrc says 22.
  *   The npm version can only be changed with a packageManager field in package.json; none is set.
+ *
+ * Meeting requests (POST /api/meeting, worker/meeting.ts):
+ *   https://developers.cloudflare.com/email-service/configuration/send-bindings/
+ *   https://developers.cloudflare.com/email-service/api/send-emails/workers-api/
+ *   https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
+ * - send_email: the EMAIL binding. It has no destination address on purpose. This repository is
+ *   public, so the recipient is not written here: the Worker reads it from the secret OWNER_INBOX
+ *   and passes it when it sends. "remote" is not set, so `wrangler dev` never sends real mail; it
+ *   writes each message under .wrangler/tmp/ instead.
+ * - ratelimits: RL_MEETING allows 3 requests per 60 seconds for one caller: an IPv4 address, or
+ *   the first 64 bits of an IPv6 address. RL_MEETING_ALL allows 10 per 60 seconds for all callers
+ *   together, so that a caller with many addresses still cannot fill the inbox. Both cover the
+ *   form, POST /api/meeting and the /mcp tool. The limits are approximate and are counted
+ *   separately in each Cloudflare location. namespace_id is any positive integer, as a string,
+ *   that no other rate limit in the account uses; the two here must differ.
+ * - OWNER_INBOX is deliberately absent from this file. A secret listed under secrets.required
+ *   makes `wrangler deploy` fail until it is set, and the site is meant to deploy without it:
+ *   until the secret exists the endpoint answers 503 and the page offers a prefilled email.
+ *
+ * What the owner does, once, in the Cloudflare dashboard (nothing below is done by the build).
+ * The domain keeps serving the old site until step 8.
+ *   1. Compute > Email Service > Email Routing > Destination Addresses: check that the private
+ *      inbox is listed as verified. If it is not, add it and follow the link in the email.
+ *   2. Compute > Email Service > Email Sending > Onboard Domain: choose geraltheart.com, so that
+ *      the Worker may send from the site's public address. If other services also send mail from
+ *      the domain, look at the _dmarc record this step adds.
+ *   3. Workers & Pages > Create application > GitHub: choose the repository. The project name
+ *      must be geraltheart-com, the "name" below, or the build fails. Build command
+ *      `npm run build`; leave the deploy command as `npx wrangler deploy`. Save and Deploy.
+ *   4. Open the workers.dev address the deploy prints. The pages load, and the form works at
+ *      once by falling back to email, because no secret is set yet.
+ *   5. Worker > Settings > Variables and Secrets > Add, type Secret, name OWNER_INBOX, value the
+ *      verified inbox, then Deploy. Or run `npx wrangler secret put OWNER_INBOX`.
+ *   6. Send one request from the workers.dev address. Check the inbox, check that Reply addresses
+ *      the visitor, and open the attached calendar files. Email Sending > Activity log shows the
+ *      send; the Email Routing summary lists Worker mail as "dropped" even when it arrived.
+ *   7. On the domain, Security > Settings, filter "Bot traffic". These decide whether AI systems
+ *      and other programs can read the site at all, and an older zone's defaults are not known:
+ *      - AI crawler and agent access: set Search, Agent and Training to "Allow (do not block)".
+ *        Any other choice also makes Cloudflare put its own lines above the site's robots.txt.
+ *      - AI Labyrinth: off. It adds hidden links to the pages.
+ *      - Bot Fight Mode: off, or programs that post to /api/meeting and /mcp are challenged.
+ *      Then AI Crawl Control > Crawlers: no crawler set to Block.
+ *   8. Move the domain. This file sets no route on purpose: a route here would move the live
+ *      domain on the first deploy.
+ *      - Old site on Pages: DNS > Records, delete the CNAME that points at pages.dev; then the
+ *        Pages project > Custom domains > Remove domain.
+ *      - Old site on a Worker: that Worker > Settings > Domains & Routes, remove the domain.
+ *      - Then this Worker > Settings > Domains & Routes > Add > Custom Domain: geraltheart.com.
+ *        Do the same for www, or add a redirect rule for it. The site is unreachable for a
+ *        short time between removing and adding.
+ *   9. Check from outside, on the real domain:
+ *        curl -s https://geraltheart.com/robots.txt     the site's own file, with no
+ *                                                       "# BEGIN Cloudflare" block above it
+ *        curl -si https://geraltheart.com/              the page and the headers of
+ *                                                       public/_headers, not a challenge
+ *        curl -si -X POST https://geraltheart.com/mcp -H 'content-type: application/json' \
+ *          -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'
+ *                                                       {"jsonrpc":"2.0","id":1,"result":{}}
+ *      Then send one more request from the form. Also look once, under Speed and Scrape Shield,
+ *      for features that add scripts to pages (Rocket Loader, Email Address Obfuscation, Web
+ *      Analytics). The Content-Security-Policy in public/_headers allows scripts from this site
+ *      only, so a script such a feature loads from another host is blocked.
+ *  10. Last, once the domain serves the site: add "workers_dev": false below (leave preview_urls
+ *      unset, it is off by default) and deploy. Until then the Worker also answers on its
+ *      workers.dev address, which the zone's settings in step 7 do not cover; steps 4 and 6 need
+ *      that address, so do not turn it off earlier.
+ * For local work, copy .dev.vars.example to .dev.vars (git ignores it).
  */
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -48,5 +116,10 @@
     "run_worker_first": ["/api/*", "/mcp"],
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
-  }
+  },
+  "send_email": [{ "name": "EMAIL" }],
+  "ratelimits": [
+    { "name": "RL_MEETING", "namespace_id": "1001", "simple": { "limit": 3, "period": 60 } },
+    { "name": "RL_MEETING_ALL", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
+  ]
 }

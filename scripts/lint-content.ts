@@ -23,6 +23,14 @@
  *
  * "Prose" is content/, the markdown and text files, and the text of the built HTML pages. The two
  * pattern rules are not applied to code, where hashed file names would trip them.
+ *
+ * What this lint cannot read:
+ *   - Binary files. The resume PDF's text is compressed, so a term in it does not show in its
+ *     bytes. The PDF is printed from the /resume/ page, which is linted, and carries a fingerprint
+ *     of that page; tests/resume-pdf.test.ts fails when the two no longer match.
+ *   - package-lock.json: machine-written hashes, in which any short term turns up by chance.
+ *   - A denylist entry of more than one word. Terms are matched word by word, so keep each entry
+ *     to a single word (hyphens are fine).
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -145,7 +153,9 @@ export function lintText(file: string, text: string, terms: readonly string[] = 
   return findings;
 }
 
-const TEXT_FILE = /\.(json|jsonc|md|ts|tsx|js|mjs|txt|xml|ya?ml|css|html|svg|webmanifest)$|(^|\/)_headers$|(^|\/)_redirects$/i;
+// Every kind of text file the repository holds, test snapshots and dot files included.
+const TEXT_FILE =
+  /\.(json|jsonc|md|ts|tsx|js|mjs|txt|xml|ya?ml|css|html|svg|webmanifest|snap)$|(^|\/)_headers$|(^|\/)_redirects$|(^|\/)\.dev\.vars\.example$|(^|\/)\.(gitignore|nvmrc)$/i;
 
 /** True for the error a file system call gives when the entry has just been removed. */
 function gone(error: unknown): boolean {

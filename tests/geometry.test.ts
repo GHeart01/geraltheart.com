@@ -22,6 +22,25 @@ describe('geometry', () => {
     }
   });
 
+  it('ends every clip path just outside its field, never far beyond it', () => {
+    // The compositor makes a mask as tall as the clip path's bounding box for each moving field.
+    // The spike from each cusp tip once ran to 183% of the box, which doubled every mask. It has
+    // to pass the box edge (or Chrome draws a hairline on the tip's row), and by no more than 5%.
+    const g = geometry();
+    const rules = [g.centre, g.desktop, g.phone].join('').split('}\n').filter(Boolean);
+    for (const rule of rules) {
+      const bottom = /^\s*bottom:/m.test(rule);
+      for (const path of rule.match(/clip-path: [^;]+;/g) ?? []) {
+        // every "x% y%" pair of the path; y is the second number
+        const ys = [...path.matchAll(/(-?[\d.]+)% (-?[\d.]+)%/g)].map((m) => Number(m[2]));
+        expect(ys.length).toBeGreaterThan(8);
+        const far = bottom ? -Math.min(...ys) : Math.max(...ys) - 100;
+        expect(far, rule.slice(0, 8)).toBeGreaterThan(3);
+        expect(far, rule.slice(0, 8)).toBeLessThanOrEqual(5);
+      }
+    }
+  });
+
   it('mirrors the right vault from the left one', () => {
     const origin = (name: string) => new RegExp(`\\.${name} \\{[^}]*transform-origin: ([\\d.]+)% ([\\d.]+)%`).exec(geometry().desktop);
     const left = origin('f-tl');

@@ -1,0 +1,6 @@
+# Local secrets for `npm run dev` (wrangler dev). Copy this file to .dev.vars, which git ignores.
+# OWNER_INBOX is where meeting requests are sent. Under wrangler dev nothing is really sent:
+# the message is written to .wrangler/tmp/ instead. Without it the form falls back to email.
+# Any address works locally. The site's public address stands in here, so that no other address is
+# written in this repository; the real inbox is set as a secret in Cloudflare, never in a file.
+OWNER_INBOX=emailme@geraltheart.com

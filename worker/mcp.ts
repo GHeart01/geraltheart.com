@@ -1,11 +1,17 @@
 /**
- * PHASE 2 OWNER: mcp
+ * /mcp: the site's Model Context Protocol server. The protocol is in mcp/server.ts and the tools,
+ * all read from content/site.ts, are in mcp/tools.ts. This file only joins them to the Worker:
+ * it supplies the environment, the caller's address for rate limiting, and the function that sends
+ * a meeting request, which is the one POST /api/meeting uses (submitMeetingRequest in meeting.ts).
  *
- * STUB for /mcp. Answers 501 until the MCP server (profile, projects, experience and
- * request_meeting, read from content/site.ts) is written.
+ * Like meeting.ts it names no Cloudflare types, so it can be tested in plain Node.
  */
-import { json, type Env } from './index';
+import { site } from '../content/site';
+import { submitMeetingRequest, type AppEnv } from './meeting';
+import { createSiteMcp } from './mcp/tools';
 
-export async function handleMcp(_request: Request, _env: Env, _ctx: ExecutionContext): Promise<Response> {
-  return json({ error: 'not_implemented' }, 501);
+const handler = createSiteMcp<AppEnv>(site, submitMeetingRequest);
+
+export async function handleMcp(request: Request, env: AppEnv, _ctx?: unknown): Promise<Response> {
+  return handler(request, { env, clientKey: request.headers.get('CF-Connecting-IP') });
 }

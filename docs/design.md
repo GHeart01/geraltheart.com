@@ -17,7 +17,7 @@ sight, the way steganography does.
 
 - A near-textless landing poster (name, six links, one credit line) and quiet reading
   pages: Work, Experience, Contact, Resume.
-- Colour fields overlap with `mix-blend-mode: multiply` and breathe slightly.
+- Colour fields overlap with `mix-blend-mode: multiply` and breathe.
 - One light theme, whatever the visitor's system setting.
 - Separate desktop and phone versions, each authored for its device.
 - AI systems can read everything without running JavaScript.
@@ -80,41 +80,50 @@ reference for visual checks.
 ### File layout
 
 ```
-content/site.ts          all text: profile, links, projects, roles, education, skills
+content/site.ts          all text: profile, links, projects, roles, education, skills, form wording
 content/types.ts         types for the above
 src/render/              page templates: layout, landing, work, experience, contact, resume,
-                         notfound (404.html); and what they share: parts (register rows),
-                         html (escaping template tag), assets (built file names), index (page table)
-src/render/ai/           markdown, llms.txt, json-ld, robots, sitemap
-src/styles/site.css      tokens, type, shared rules, cipher plate
+                         notfound (404.html); and what they share: parts (register rows, cipher
+                         plate), html (escaping template tag), assets (built file names), index
+                         (page table)
+src/render/ai/           markdown (/index.md), llms.txt, json-ld, robots, sitemap; agents (the
+                         addresses and sentences /index.md and /llms.txt share)
+src/styles/site.css      tokens, type, shared rules, breathing, paper grain, cipher plate
 src/styles/desktop.css   desktop layout only
 src/styles/phone.css     phone layout only
 src/styles/print.css     resume print rules
-src/client/boot.ts       the one script a page links: starts the shared code, then picks the
-                         device bundle once, at load
-src/client/shared/       motion control, cipher plate, meeting form
-src/client/desktop.ts    desktop behaviour (pointer-following lens)
+src/client/boot.ts       the one script a page links: starts the shared code, then fetches the
+                         other files below only where they are used
+src/client/shared/       in boot: motion (rests fields nobody can see), cipher (Decode button),
+                         form (the meeting form's controls). Fetched on the contact page only:
+                         meeting (validation, sending, fallback) and webmcp (the WebMCP tool, only
+                         in a browser that has the API)
+src/client/desktop.ts    desktop behaviour (pointer-following lens), fetched on the Work page
 src/client/phone.ts      phone behaviour: none in the approved look (Decode button, no lens),
                          so the file is empty and is not loaded
-src/client/console/      easter egg, loaded when idle (pending: empty for now)
-shared/                  code used by both client and Worker: meeting types now; validation and
-                         .ics are pending (scheduler)
+src/client/console/      easter egg, fetched when the browser is idle: index (banner, commands),
+                         data (a copy of the few facts it prints; a test compares it with content/)
+shared/                  code used by both the page and the Worker: meeting (types, limits,
+                         validation, the email text and mailto), ics (calendar files), time (zones)
 worker/index.ts          router
-worker/meeting.ts        POST /api/meeting (pending: answers 503 until the scheduler)
-worker/mcp.ts            /mcp (pending: answers 501)
-scripts/                 build.ts, geometry.ts, lint-content.ts, check-budget.ts;
+worker/meeting.ts        POST /api/meeting, and submitMeetingRequest(), which /mcp also calls
+worker/mcp.ts            /mcp: joins the two files below to the Worker
+worker/mcp/              server (the protocol, stateless), tools (the six tools and the resource),
+                         schema (checks arguments against the published JSON Schema)
+scripts/                 build.ts, geometry.ts (the vault shapes), lint-content.ts, check-budget.ts;
+                         payload.ts (makes public/plate.png; `--check` compares it with the file);
                          chrome.ts and render-public.ts (local only, need Chrome: they make the
-                         resume PDF, the share image and the icons in public/);
-                         pending: payload.ts, textures.ts
+                         resume PDF, the share image and the icons in public/)
 public/                  files copied as-is: favicons, share image (og.png), resume PDF,
-                         _headers, site.webmanifest; pending: grain tile, payload PNG
-tests/                   vitest
-README                   pending: the deploy steps (see Deploy)
+                         grain.webp (paper grain tile), plate.png (the image with the hidden
+                         message), _headers, site.webmanifest
+tests/                   vitest; the files that drive a browser skip themselves without Chrome
 ```
 
-Also in the root: `package.json`, `wrangler.jsonc`, `.nvmrc`, `vitest.config.ts`, and one
-`tsconfig.json` each for the build code (root), the browser code (`src/client/`) and the Worker
-(`worker/`). Items marked pending belong to later phases.
+Also in the root: `package.json`, `wrangler.jsonc`, `.nvmrc`, `.dev.vars.example`,
+`vitest.config.ts`, and one `tsconfig.json` each for the build code (root), the browser code
+(`src/client/`) and the Worker (`worker/`). The deploy steps are in `README.md` and in the
+comment at the top of `wrangler.jsonc`.
 
 ### Routes
 
@@ -127,6 +136,7 @@ Also in the root: `package.json`, `wrangler.jsonc`, `.nvmrc`, `vitest.config.ts`
 | `/resume/` | everything on one printable page, plus a PDF |
 | `/index.md` | the whole profile as markdown |
 | `/llms.txt`, `/robots.txt`, `/sitemap.xml` | for crawlers |
+| `/plate.png` | the image with the hidden message |
 | `/api/meeting` | Worker: meeting request |
 | `/mcp` | Worker: MCP server |
 
@@ -135,17 +145,29 @@ Also in the root: `package.json`, `wrangler.jsonc`, `.nvmrc`, `vitest.config.ts`
 One URL and one HTML document per page, so links, crawlers and no-JavaScript visitors
 always work. On top of that, two separately authored versions:
 
-- `desktop.css` loads with `media="(min-width: 641px)"`, `phone.css` with
-  `media="(max-width: 640px)"`. The breakpoint is the one in the approved mockup.
-- `boot.ts` holds the code both devices share (pause control, Decode button, meeting
-  form), so every control works after one request. It then evaluates the same query once
+- `phone.css` loads with `media="(max-width: 640px)"` and `desktop.css` with the exact
+  opposite, `media="not all and (max-width: 640px)"`, so one of the two always applies.
+  (`(min-width: 641px)` left a gap: a zoomed desktop browser can report a width such as
+  640.6px, which matched neither.) The breakpoint is the one in the approved mockup.
+- `boot.ts` holds the code both devices share (Decode button, meeting form controls),
+  so every control works after one request. It then evaluates the same query once
   at load and imports the device bundle. Only the desktop has one (`desktop.js`, the
   lens); the approved look gives the phone no behaviour of its own, so `phone.ts` is
   empty and not loaded. It does not switch on resize.
-- Phone: fewer, deeper vaults; two moving fields instead of six; stacked wordmark;
-  single-column pages; tap targets of at least 44px, form controls of 48px (the sizes
-  in the approved mockup).
-- Tablets in portrait (641px and up) get the desktop version in its narrow form.
+- Phone: fewer, deeper vaults; four fields instead of six (the two side vaults of a
+  colour are one field); stacked wordmark; single-column pages; tap targets of at least
+  44px, form controls of 48px (the sizes in the approved mockup). The two links inside the
+  sentence under the cipher plate get their 44px from padding that grows away from each
+  other, so neither covers the other's letters.
+- Tablets in portrait (wider than 640px) get the desktop version in its narrow form.
+- A reader's own larger text size must not push anything off a phone screen, because the
+  page does not scroll sideways: the navigation wraps, long words and addresses break,
+  and the wordmark is capped to the screen width. Checked at a doubled default size on a
+  390px screen; on a 320px screen at that size the landing labels still touch the edge.
+- Contrast themes (forced colours): the Send button and the current-page bar are drawn
+  with borders, which such a theme keeps; the pressed Decode button uses the theme's
+  highlight colours; the note under the plate is hidden until it is decoded, because the
+  pattern that hides it is dropped.
 
 ## Motion and performance budget
 
@@ -153,23 +175,31 @@ always work. On top of that, two separately authored versions:
 - Blended fields are direct children of one `.plate` with `isolation: isolate` and an
   opaque background. No transform, opacity, filter, `will-change`, `z-index`,
   `contain` or `content-visibility` on a plate or its ancestors.
-- At most six fields per plate; at most two moving on touch devices.
-- Motion stops under `prefers-reduced-motion`, when the tab is hidden, when the plate
-  is off screen, with the pause control, and when JavaScript is off (the pause control
-  cannot work then, so a `noscript` rule holds the fields still).
+- At most six fields per plate. On a phone the poster moves all four of its fields and
+  the strips of the inner pages hold still.
+- The fields move by CSS alone, with or without JavaScript. Motion stops under
+  `prefers-reduced-motion`; a small script also rests it while the tab is hidden or the
+  plate is off screen.
+- The paper grain is one small tile, blended into the paper colour as a background
+  layer (Poly Haven "White Stucco", CC0). No extra element.
 - Per page, compressed: CSS 12 KB, JavaScript 15 KB, two font files 80 KB total, grain
-  tile 30 KB. No third-party requests.
+  tile 30 KB. No third-party requests. `npm run check:budget` enforces it.
 
 ## Hidden layers
 
 1. **Overprint.** The visual language itself.
 2. **Cipher plate** on the Work page: a note printed under a pattern, revealed by
    sliding a coloured sheet across it. Pure CSS blending; the note is real text for
-   assistive technology once revealed.
-3. **LSB payload.** A PNG on the Work page carries a message in its least significant
-   bits, readable by the owner's own Steganography Decoder. Generated by
-   `scripts/payload.ts`, committed, served byte-for-byte.
-4. **Console.** The easter egg: a banner and a few commands.
+   assistive technology once revealed. The note is in the markup once; the copy on the
+   sheet is drawn by the stylesheet from an attribute, so a program reading the page's
+   text finds the sentence once. This is the one piece of text a visitor does not see
+   at rest: it is the puzzle, not content written for crawlers.
+3. **LSB payload.** `/plate.png`, linked from the Work page, carries a message in its
+   least significant bits, readable by the owner's own Steganography Decoder. Generated
+   by `scripts/payload.ts`, committed, served byte-for-byte (`_headers` asks Cloudflare
+   not to transform it).
+4. **Console.** The easter egg: a banner and eight commands, each a property of one
+   `gh` object and also a bare word.
 
 ## AI readability
 
@@ -178,13 +208,19 @@ JavaScript. So:
 
 - Every page's content is in its HTML. The landing page is deliberately sparse, so it
   carries a meta description, crawlable links, JSON-LD, and
-  `<link rel="alternate" type="text/markdown" href="/index.md">`.
+  `<link rel="alternate" type="text/markdown" href="/index.md">` (also on `/resume/`).
+  Every page has `<link rel="describedby" href="/llms.txt">`.
 - `/resume/` and `/index.md` hold the whole profile in one place.
-- JSON-LD (`ProfilePage` and `Person`) states only what the page shows.
+- JSON-LD states only what the page shows: a `ProfilePage` with the `Person` on the
+  landing, Experience and Resume pages, a `CollectionPage` listing the projects on Work,
+  and a `ContactPage` on Contact. `alumniOf` lists finished degrees only; a degree the
+  page marks "(expected)" is left to the page's own row.
 - `/llms.txt`, `/robots.txt` (allow all, sitemap), `/sitemap.xml`, canonical URLs,
   Open Graph tags.
-- `/mcp`: a small read-mostly MCP server (profile, projects, experience, and
-  `request_meeting`).
+- `/mcp`: a small read-mostly MCP server over stateless Streamable HTTP, written
+  without a library: `get_profile`, `list_projects`, `get_project`, `get_experience`,
+  `get_resume`, and `request_meeting`, which sends through the same function as the
+  form. It also serves `/index.md` as a resource.
 - WebMCP on the meeting form only, feature-detected, no polyfill.
 
 No hidden text for crawlers.
@@ -196,13 +232,26 @@ No hidden text for crawlers.
 - `POST /api/meeting` validates, rate-limits, and emails the owner through the
   Worker's `send_email` binding. The visitor's address is the Reply-To. Each proposed
   time is attached as a tentative `.ics`.
+- Two rate limits, both bindings: 3 a minute for one caller (an IPv4 address, or the
+  first 64 bits of an IPv6 address, since one connection usually holds a whole /64), and
+  10 a minute for all callers together. The form, the API and the `/mcp` tool share both.
+  A limiter that fails does not block (**my call**: the mail only ever goes to the owner).
+- Text fields refuse control characters, half surrogate pairs and invisible formatting
+  characters (direction overrides, zero-width spaces), so nothing can disguise how the
+  mail's subject reads. Nothing after the send can fail the request.
+- A browser's own post is recognised by `Sec-Fetch-Site` where the browser sends it
+  (`same-origin` or `none`), and by `Origin` otherwise. A browser posting the form is
+  always answered with a page, refusals included, never with raw JSON.
 - The owner's inbox is a Worker secret (`OWNER_INBOX`). It is never in the repo.
 - No email is sent to the visitor, so the form cannot be used to send spam.
 - **My calls:** no CAPTCHA, so agents can use it; rate limiting by binding only, no
   Durable Object.
-- Fallback: if the API is missing, unconfigured or failing, the page opens a prefilled
-  `mailto:emailme@geraltheart.com` and offers the `.ics` as a download. This path
-  needs no secrets.
+- Fallback: if the API is missing, unconfigured or failing, the page offers a prefilled
+  `mailto:emailme@geraltheart.com` link and the `.ics` as a download. This path
+  needs no secrets. The downloaded file is for the visitor's own calendar (an email
+  link cannot carry it), so its event is titled with the owner's name, not the visitor's.
+- With scripts off the browser posts the form itself and the Worker answers with the
+  contact page, the result in place of the form.
 
 ## Resume
 
@@ -216,13 +265,39 @@ My call on the source: the existing resume file has a phone number, a private em
 it cannot be published. `/resume/` is generated from `content/site.ts` with print
 styles, and a PDF made from it is committed to `public/`. `npm run render:public`
 makes the PDF (and the share image and icons) with a local Chrome; run it again after
-the resume content or `print.css` changes.
+the resume content or `print.css` changes. The PDF is printed with static cuts of the
+two type families (development dependencies, never served): Chrome embeds a variable
+font in a way Apple's PDF reader cannot map back to text, which broke search and copy.
+The PDF also carries a fingerprint of the page and stylesheet it was printed from, and
+`tests/resume-pdf.test.ts` fails when it has fallen behind them.
+
+## Security headers
+
+Defence in depth; the site has no inline script and makes no third-party request.
+`public/_headers` gives every static file a Content-Security-Policy (`default-src
+'none'`, then this origin only for scripts, styles, images, fonts, fetches and form
+posts, plus `data:` images for the select arrow), `X-Content-Type-Options`,
+`X-Frame-Options`, `Referrer-Policy: strict-origin-when-cross-origin`,
+`Cross-Origin-Opener-Policy` and a `Permissions-Policy`. Cloudflare does not apply that
+file to what a Worker answers, so `worker/meeting.ts` sets the same headers on the page
+it returns, and the JSON answers of `/api/*` and `/mcp` carry `nosniff`.
+
+- The site has two inline styles: the `<noscript>` block of every page and the style of
+  the Worker's bare fallback page. The policy allows each by the hash of its exact text;
+  `tests/headers.test.ts` computes both hashes and fails when the policy falls behind.
+- `Referrer-Policy` must never be `no-referrer`: with it a browser posts the contact
+  form with `Origin: null`.
+- Not set: `Strict-Transport-Security` (the owner's decision; it can also be turned on
+  in the Cloudflare dashboard).
 
 ## Deploy
 
 The owner connects the repo to Cloudflare (Workers Builds) and moves the domain. The
-README lists the steps: build command, the `OWNER_INBOX` secret, Email Routing
-destination verification, and the bot settings that affect AI crawlers.
+comment at the top of `wrangler.jsonc` lists the steps: build command, the
+`OWNER_INBOX` secret, the email setup, the bot and AI-crawler settings that decide
+whether programs can read the site and post to `/api/meeting` and `/mcp`, moving the
+domain, the checks to run from outside afterwards, and turning off the `workers.dev`
+address last.
 
 - Repo: `GHeart01/geraltheart.com` (**my call**; `Portfolio2027` is the rejected attempt).
 - Worker name: `geraltheart-com`.
@@ -235,8 +310,21 @@ note, and the choice of Poly Haven texture, within the budget above.
 ## Owner change, 2026-11-28: no pause control
 
 The owner asked for the "Pause motion" control to be removed; the motion is to be
-tuned until it is right instead. Remove the control and its script from every page.
-This overrides any mention of a pause control above. Motion still stops under
-`prefers-reduced-motion`, when the tab is hidden, and when a plate is off screen.
-Because nothing can pause it, a plate's animation must also be CSS-only and must not
-depend on JavaScript to run or stop.
+tuned until it is right instead. No page has the control or a script for it. Motion
+still stops under `prefers-reduced-motion`, when the tab is hidden, and when a plate is
+off screen. Because nothing can pause it, a plate's animation is CSS-only and does not
+depend on JavaScript to run.
+
+## Owner changes, 2026-11-28 (later)
+
+- **Motion:** strong, fast breathing. Every arc scales about its own cusp tip, so the
+  tips stay put. All three arcs of a colour family breathe in the same direction on
+  every layout (the owner tried opposite directions first, then chose this). Strength
+  and speed on the landing page are two custom properties the owner tuned by hand:
+  `--breath` and `--speed` on `.poster`, under "TUNE HERE" in `site.css`.
+  Inner-page strips: calm. The two families are out of step, as in the tuned mockup:
+  orange reaches each end of a breath 0.7 s / `--speed` before blue (1.4 s on the
+  landing page, about a sixth of the 8.8 s cycle).
+- **No debug panel.** One existed in the mockup for tuning; the owner had it removed.
+- **Contact page:** the intro sentence is removed, and the heading, rule and form are
+  one centred column.

@@ -4,7 +4,9 @@
  *
  * Shapes are written in "band space": x is a percentage of the plate width, y is a percentage of
  * the band depth measured from the plate edge the band hangs from. Each field gets a bounded box
- * and a clip-path: shape() where the engine has it, with a polygon() fallback before it.
+ * and a clip-path: shape() where the engine has it, with a polygon() fallback before it. The
+ * transform origin of a field is its own cusp tip: the breathing in site.css scales about it, so
+ * the tip stays under its label.
  *
  *   centre   .f-tc .f-bc                  the centre vault, used by both device layouts
  *   desktop  .f-tl .f-tr .f-bl .f-br      one field per side vault
@@ -147,11 +149,22 @@ const mirror = (cmds: readonly Cmd[]): Cmd[] =>
   cmds.map((c) => [c[0], ...(c.slice(1) as Point[]).map(mx)] as unknown as Cmd);
 
 /**
- * A zero-width spike from each cusp tip to far outside the box. It paints nothing, but it stops
- * the clip path's bounding box from ending on the tip's pixel row: when it does, Chrome draws a
- * faint full-width hairline on that row at some sub-pixel positions of a transformed field.
+ * A zero-width spike from each cusp tip to a little way outside the field's own box. It paints
+ * nothing, but it stops the clip path's bounding box from ending on the tip's pixel row: when it
+ * does, Chrome draws a faint full-width hairline on that row at some sub-pixel positions of a
+ * transformed field.
+ *
+ * It ends just past the box (SPIKE_PAST, in band-space units) and no further. The compositor makes
+ * a mask for each clipped, moving field that is as tall as the clip path's bounding box, so a
+ * spike that ran far below the box, as it once did, made every mask twice the height of its field
+ * and cost a third to a half of the page's tile memory.
  */
-const spike = (x: number, y: number): Cmd => ['S', [x, 190], [x, y]];
+const SPIKE_PAST = 4;
+const spike = (x: number, y: number, box: Box): Cmd => ['S', [x, box[3] + SPIKE_PAST], [x, y]];
+
+const SIDE_BOX: Box = [-30, 130, -8, 100];
+const PAIR_BOX: Box = [-4, 104, -8, 100];
+const CENT_BOX: Box = [0, 100, -10, 106];
 
 // Every edge of a shape's bounding box must lie off the plate or outside the field's own box,
 // hence the zero-area runs along the top of the centre vault too.
@@ -162,14 +175,18 @@ const spike = (x: number, y: number): Cmd => ['S', [x, 190], [x, y]];
 const ST: Point = [27, 80]; // side tip
 const S_IN: Curve = [[100, -26], [84, 4], [31, 42], ST]; // far corner -> tip
 const S_OUT: Curve = [ST, [23.5, 47], [11, 13], [-4, 10]]; // tip -> near edge
+// The field bleeds 30% past each page edge (see SIDE_BOX): scaled about its tip it narrows to
+// about three quarters of its width at one end of a breath, and must still cover both edges. The
+// closing point carries the outer flank's end straight out to the box edge.
 const SIDE: Cmd[] = [
-  ['M', [-4, -8]],
-  ['L', [104, -8]],
-  ['L', [104, -26]],
+  ['M', [-30, -8]],
+  ['L', [130, -8]],
+  ['L', [130, -26]],
   ['L', S_IN[0]],
   ['C', S_IN[1], S_IN[2], S_IN[3]],
-  spike(ST[0], ST[1]),
+  spike(ST[0], ST[1], SIDE_BOX),
   ['C', S_OUT[1], S_OUT[2], S_OUT[3]],
+  ['L', [-30, 6]],
 ];
 // The centre vault leaves the top edge well outside the side vaults' inner flanks, so the two
 // never run alongside each other and pinch a sliver between them at any phase.
@@ -178,7 +195,7 @@ const CENT: Cmd[] = [
   ['L', [116, -10]],
   ['L', [104, -10]],
   ['C', [72, 14], [53, 54], [50, 100]],
-  spike(50, 100),
+  spike(50, 100, CENT_BOX),
   ['C', [47, 54], [28, 14], [-4, -10]],
 ];
 
@@ -198,10 +215,10 @@ const PAIR: Cmd[] = [
   ['L', [104, -8]],
   ['L', rOutRev[0]],
   ['C', rOutRev[1], rOutRev[2], rOutRev[3]],
-  spike(mx(PT)[0], mx(PT)[1]),
+  spike(mx(PT)[0], mx(PT)[1], PAIR_BOX),
   ['C', up[1], up[2], up[3]],
   ['C', down[1], down[2], down[3]],
-  spike(PT[0], PT[1]),
+  spike(PT[0], PT[1], PAIR_BOX),
   ['C', P_OUT[1], P_OUT[2], P_OUT[3]],
 ];
 
@@ -209,9 +226,6 @@ const FAMILIES = [
   { fam: 't', bottom: false, depth: '--top' },
   { fam: 'b', bottom: true, depth: '--bot' },
 ] as const;
-const SIDE_BOX: Box = [-4, 104, -8, 100];
-const CENT_BOX: Box = [0, 100, -10, 106];
-
 export function geometry(): Geometry {
   let centre = '';
   let desktop = '';
@@ -220,7 +234,8 @@ export function geometry(): Geometry {
     desktop += field(`f-${fam}l`, SIDE, SIDE_BOX, ST, bottom, depth, 40);
     desktop += field(`f-${fam}r`, mirror(SIDE), SIDE_BOX, mx(ST), bottom, depth, 40);
     centre += field(`f-${fam}c`, CENT, CENT_BOX, [50, 100], bottom, depth, 40);
-    phone += field(`f-${fam}l`, PAIR, SIDE_BOX, [50, 0], bottom, depth, 24);
+    // The pair breathes in depth only, about the line through its two tips, so both stay put.
+    phone += field(`f-${fam}l`, PAIR, PAIR_BOX, [50, PT[1]], bottom, depth, 24);
   }
   return { centre, desktop, phone };
 }

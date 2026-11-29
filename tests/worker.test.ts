@@ -23,13 +23,14 @@ function run(path: string, init?: RequestInit): { response: Promise<Response>; a
 }
 
 describe('worker router', () => {
-  it('sends /api/meeting to the meeting handler, which is not configured yet', async () => {
-    const { response, assetRequests } = run('/api/meeting', { method: 'POST', body: 'name=a' });
+  it('sends /api/meeting to the meeting handler (tests/meeting-handler.test.ts covers the handler)', async () => {
+    const { response, assetRequests } = run('/api/meeting', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     const r = await response;
-    expect(r.status).toBe(503);
+    expect(r.status).toBe(400);
     expect(r.headers.get('content-type')).toContain('application/json');
     expect(r.headers.get('cache-control')).toBe('no-store');
-    expect(await r.json()).toEqual({ error: 'not_configured' });
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await r.json()).toMatchObject({ ok: false, error: 'invalid' });
     expect(assetRequests).toEqual([]);
   });
 
@@ -39,15 +40,18 @@ describe('worker router', () => {
       const r = await response;
       expect(r.status, path).toBe(404);
       expect(await r.json()).toEqual({ error: 'not_found' });
+      expect(r.headers.get('x-content-type-options')).toBe('nosniff');
       expect(assetRequests).toEqual([]);
     }
   });
 
-  it('sends /mcp to the MCP handler, which is not written yet', async () => {
-    const { response, assetRequests } = run('/mcp', { method: 'POST', body: '{}' });
+  it('sends /mcp to the MCP handler (tests/mcp*.test.ts cover the handler)', async () => {
+    const ping = { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"ping"}' };
+    const { response, assetRequests } = run('/mcp', ping);
     const r = await response;
-    expect(r.status).toBe(501);
-    expect(await r.json()).toEqual({ error: 'not_implemented' });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ jsonrpc: '2.0', id: 1, result: {} });
+    expect((await run('/mcp').response).status).toBe(405);
     expect(assetRequests).toEqual([]);
   });
 

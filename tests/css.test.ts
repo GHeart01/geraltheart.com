@@ -3,10 +3,12 @@
  * the stylesheets as built. These are the rules a careless edit breaks without any page looking
  * wrong on the machine it was made on.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DIST } from '../scripts/build';
+import { BUDGET, measure } from '../scripts/check-budget';
 
 interface Rule {
   selectors: string[];
@@ -82,7 +84,7 @@ const FORBIDDEN = ['transform', 'translate', 'rotate', 'scale', 'opacity', 'filt
 describe('built stylesheets', () => {
   it('parses what was built', () => {
     expect(screen.length).toBeGreaterThan(150);
-    expect(allKeyframes.map(([name]) => name).sort()).toEqual(['settle', 'swell', 'swell-phone']);
+    expect(allKeyframes.map(([name]) => name).sort()).toEqual(['breathe', 'breathe-c', 'breathe-pair']);
   });
 
   it('keeps every plate one isolated blend group with an opaque background', () => {
@@ -90,9 +92,46 @@ describe('built stylesheets', () => {
     expect(plate.length).toBeGreaterThan(0);
     const all = new Map(plate.flatMap(({ rule }) => [...rule.declarations]));
     expect(all.get('isolation')).toEqual(['isolate']);
-    expect(all.get('background')).toEqual(['var(--paper)']);
+    // an opaque colour first, then the grain tile over it (the parser empties every url())
+    expect(all.get('background')).toEqual(['var(--paper-under-grain) url() 0 0 / 192px 192px']);
     const fields = screen.find(({ rule }) => rule.selectors.includes('.plate>i'));
     expect(fields?.rule.declarations.get('mix-blend-mode')).toEqual(['multiply']);
+  });
+
+  it('lays the paper grain into the ground of the page and of every plate, as a background layer', () => {
+    const ground = screen.filter(({ rule }) => rule.declarations.has('background-blend-mode') && rule.selectors.includes('.plate'));
+    expect(ground).toHaveLength(1);
+    const rule = ground[0]?.rule;
+    expect(rule?.selectors.sort()).toEqual(['.plate', 'html']);
+    expect(rule?.declarations.get('background-blend-mode')).toEqual(['multiply']);
+    expect(rule?.within).toEqual([]);
+    // A fixed background repaints on every scroll, and a body background would cover the grain.
+    for (const { name, rule: r } of screen) {
+      expect(r.declarations.has('background-attachment'), `${name}.css ${r.selectors.join(',')}`).toBe(false);
+      if (r.selectors.includes('body')) expect(r.declarations.has('background'), `${name}.css body`).toBe(false);
+    }
+    // The stylesheet names the tile once, at its fixed address with a version.
+    const css = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith('site-') && f.endsWith('.css')) ?? ''), 'utf8');
+    // It is cached for a year under that address (public/_headers), so a new tile needs a new
+    // number: change the md5 in the next test and this version together.
+    expect(css.match(/url\(["']?\/grain\.webp\?v=\d+["']?\)/g)).toEqual([expect.stringContaining('/grain.webp?v=1')]);
+    expect(readFileSync(join(DIST, '_headers'), 'utf8')).toMatch(/^\/grain\.webp\n {2}Cache-Control: public, max-age=\d+, immutable$/m);
+    expect(css).not.toMatch(/grain\.(avif|png)/);
+  });
+
+  it('ships the grain tile the compensated paper colour was worked out for, inside its budget', () => {
+    // --paper-under-grain is --paper divided by this tile's mean (245.24 / 255). Another tile
+    // needs another colour: see .notes/assets/grain/README.md, recipe B.
+    const tile = readFileSync(join(DIST, 'grain.webp'));
+    expect(createHash('md5').update(tile).digest('hex')).toBe('9892b7a3db07da556d8d2ce81d30dc19');
+    const root = screen.find(({ rule }) => rule.declarations.has('--paper-under-grain'))?.rule.declarations;
+    const hex = (v: string) => [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
+    const paper = hex(root?.get('--paper')?.[0] ?? '');
+    const under = hex(root?.get('--paper-under-grain')?.[0] ?? '');
+    under.forEach((v, i) => expect(Math.abs((v * 245.24) / 255 - (paper[i] ?? 0)), `channel ${i}`).toBeLessThan(1));
+    expect(statSync(join(DIST, 'grain.webp')).size).toBeLessThanOrEqual(BUDGET.grain);
+    // check-budget counts it on every page: the stylesheet that names it is linked everywhere.
+    for (const row of measure(DIST)) expect(row.grain, row.page).toBe(tile.length);
   });
 
   it('puts no layer-making property on a plate or on anything a plate sits in', () => {
@@ -140,30 +179,85 @@ describe('built stylesheets', () => {
         expect(guarded(rule), where).toBe(true);
       }
     }
-    expect(animations).toBe(4);
+    expect(animations).toBe(2);
     expect(transitions).toBe(1);
   });
 
-  it('pauses the fields for the pause control, a hidden tab and a plate out of view', () => {
-    const paused = screen.find(({ rule }) => rule.declarations.get('animation-play-state')?.[0] === 'paused');
-    expect(paused?.rule.selectors.sort()).toEqual([':root[data-hidden] .plate>i', ':root[data-motion=off] .plate>i', '.plate[data-off]>i'].sort());
-    expect(paused?.rule.within).toEqual([]);
+  it('breathes by CSS alone: every field of a plate is animated, with nothing but the tab and the viewport to hold it', () => {
+    const site = sheets.get('site')?.rules ?? [];
+    const animated = site.filter((rule) => (rule.declarations.get('animation') ?? []).some((v) => v !== 'none'));
+    expect(animated.flatMap((rule) => rule.selectors).sort()).toEqual(['.f-bc', '.f-bl', '.f-br', '.f-tc', '.f-tl', '.f-tr']);
+    for (const rule of animated) {
+      const value = rule.declarations.get('animation')?.[0] ?? '';
+      // the owner's two numbers drive it: --speed here, --breath in the keyframes
+      expect(value).toMatch(/^breathe(-c)? calc\(2\.2s ?\/ ?var\(--speed\)\) cubic-bezier\(\.45,0,\.55,1\) infinite alternate$/);
+    }
+    for (const [name, frames] of allKeyframes) {
+      expect(frames.map((f) => f.selectors.join().replace('from', '0%').replace('to', '100%')).sort(), name).toEqual(['0%', '100%']);
+      expect(frames.some((f) => (f.declarations.get('transform')?.[0] ?? '').includes('var(--breath)')), name).toBe(true);
+    }
+    const paused = screen.filter(({ rule }) => rule.declarations.has('animation-play-state'));
+    expect(paused).toHaveLength(1);
+    expect(paused[0]?.rule.declarations.get('animation-play-state')).toEqual(['paused']);
+    expect(paused[0]?.rule.selectors.sort()).toEqual([':root[data-hidden] .plate>i', '.plate[data-off]>i'].sort());
+    expect(paused[0]?.rule.within).toEqual([]);
   });
 
-  it('ships no test hook', () => {
-    for (const { rule } of screen) expect(rule.selectors.join(',')).not.toContain('data-phase');
-    const js = readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
-    expect(js).not.toContain('phase');
+  it('keeps the two numbers the owner tunes in one place: --breath and --speed on .poster', () => {
+    const setters = screen.filter(({ rule }) => rule.declarations.has('--breath') || rule.declarations.has('--speed'));
+    expect(setters.map(({ name, rule }) => `${name} ${rule.selectors.join(',')}`).sort()).toEqual(['site .poster', 'site :root']);
+    for (const { rule } of setters) {
+      expect(Number(rule.declarations.get('--breath')?.[0])).toBeGreaterThan(0);
+      expect(Number(rule.declarations.get('--speed')?.[0])).toBeGreaterThan(0);
+      expect(rule.within).toEqual([]);
+    }
+  });
+
+  it('runs all three arcs of a family the same way on each layout, and holds the inner strips still on a phone', () => {
+    const phone = sheets.get('phone')?.rules ?? [];
+    const desktop = sheets.get('desktop')?.rules ?? [];
+    // desktop: the shorthand in site.css is the whole story
+    for (const rule of desktop) for (const p of rule.declarations.keys()) expect(p.startsWith('animation'), `desktop.css ${rule.selectors.join(',')} { ${p} }`).toBe(false);
+    // phone: the pair field is steepest at the end of its keyframes, so the centre runs in reverse
+    const by = (property: string) => phone.filter((rule) => rule.declarations.has(property)).map((rule) => `${rule.selectors.join(',')} { ${rule.declarations.get(property)?.join()} }`);
+    expect(by('animation-name')).toEqual(['.plate>.f-tl,.plate>.f-bl { breathe-pair }']);
+    expect(by('animation-direction')).toEqual(['.plate>.f-tc,.plate>.f-bc { alternate-reverse }']);
+    expect(by('animation')).toEqual(['.plate.band>i { none }']);
+  });
+
+  it('has no pause control and no debug or test hook anywhere in what is built', () => {
+    for (const { name, rule } of screen) {
+      const where = `${name}.css ${rule.selectors.join(',')}`;
+      expect(rule.selectors.join(','), where).not.toMatch(/\.motion\b|data-motion|data-phase|data-debug/);
+    }
+    const files = (folder: string): string[] =>
+      readdirSync(folder, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(join(folder, entry.name)) : [join(folder, entry.name)]));
+    const text = files(DIST).filter((f) => /\.(html|css|js|md|txt|xml|webmanifest)$/.test(f));
+    expect(text.length).toBeGreaterThan(10);
+    for (const file of text) {
+      const body = readFileSync(file, 'utf8');
+      expect(body, file).not.toMatch(/data-motion|motion__|class="motion|data-play=|data-phase|data-debug/);
+      expect(body, file).not.toMatch(/(pause|play) motion/i);
+      if (file.endsWith('.js')) {
+        // no stored choice, no phase hook, no panel
+        expect(body, file).not.toMatch(/["'`]motion["'`]/);
+        expect(body, file).not.toContain('phase');
+        expect(body, file).not.toMatch(/debug[-_ ]?panel|motionDebug|[?&]debug\b/i);
+      }
+    }
   });
 
   it('bundles the shared code into the one script a page links', () => {
     const files = readdirSync(dir).filter((f) => f.endsWith('.js'));
     expect(files.filter((f) => f.startsWith('chunk-'))).toEqual([]);
-    expect(files.map((f) => f.replace(/-[A-Z0-9]+\.js$/, '')).sort()).toEqual(['boot', 'console', 'desktop']);
+    const names = files.map((f) => f.replace(/-[A-Z0-9]+\.js$/, '')).sort();
+    expect(names).toEqual(expect.arrayContaining(['boot', 'console', 'desktop']));
     const boot = readFileSync(join(dir, files.find((f) => f.startsWith('boot-')) ?? ''), 'utf8');
-    // No static import: nothing has to arrive before the pause control and the form work.
+    // No static import: nothing has to arrive before the Decode button and the form work.
     expect(boot).not.toMatch(/(^|[;}])import\s*[{*"']/);
     expect(boot).not.toMatch(/\bfrom\s*["']/);
-    expect(boot.match(/import\("\.\/[a-z]+-[A-Z0-9]+\.js"\)/g)).toHaveLength(2);
+    // Every other file is fetched only when boot asks for it, each by its own dynamic import.
+    const lazy = (boot.match(/import\("\.\/[a-z]+-[A-Z0-9]+\.js"\)/g) ?? []).map((m) => m.replace(/^import\("\.\//, '').replace(/-[A-Z0-9]+\.js"\)$/, '')).sort();
+    expect(lazy).toEqual(names.filter((n) => n !== 'boot'));
   });
 });

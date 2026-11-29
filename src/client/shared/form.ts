@@ -1,8 +1,17 @@
 /**
  * The meeting request form: reveals up to three proposed times, names the visitor's time zone,
- * and hands a valid submission to submitMeeting().
+ * checks the fields with the code the Worker uses, sends the request, and when it cannot be sent
+ * offers it as a prefilled email and a calendar file instead.
+ *
+ * Without this script the form still works: the browser checks the required fields and posts to
+ * /api/meeting itself, and the Worker answers with a page.
  */
-import { submitMeeting } from './meeting';
+import type { FieldError } from '../../../shared/meeting';
+import type { Fallback } from './meeting';
+
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+/** Validation, the calendar file and the request itself: only the contact page downloads them. */
+type Sender = typeof import('./meeting');
 
 export function initForm(): void {
   const form = document.querySelector<HTMLFormElement>('#request');
@@ -27,7 +36,9 @@ export function initForm(): void {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   for (const input of form.querySelectorAll<HTMLInputElement>('input[type="date"]')) input.min = today;
 
-  // The proposed times carry the visitor's own time zone, and the page says so.
+  // The proposed times carry the visitor's own time zone, and the page says so. When the zone
+  // cannot be read the field stays empty, the times are read as the owner's, and the line the
+  // page was built with already says that.
   try {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const field = form.querySelector<HTMLInputElement>('#tz');
@@ -50,11 +61,138 @@ export function initForm(): void {
     /* no Intl time zone: the default line stays */
   }
 
+  // Until this arrives, and if it never does, the browser checks the required fields and posts
+  // the form itself.
+  void import('./meeting').then((sender) => takeOver(form, status, sender));
+}
+
+/** Checks, sends and reports from the page, in place of the browser's own form post. */
+function takeOver(form: HTMLFormElement, status: HTMLElement, sender: Sender): void {
+  const { formField, HONEYPOT_FIELD, isTimeZone, meetingFallback, readMeetingForm, submitMeeting, validateMeetingForm } = sender;
+  const send = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const box = document.getElementById('fallback');
+  const mail = document.querySelector<HTMLAnchorElement>('#fallback-mail');
+  const file = document.querySelector<HTMLAnchorElement>('#fallback-ics');
+
+  // A browser can report a zone that is not one ("Etc/Unknown"). The times are then read as the
+  // owner's, exactly as with scripts off, and the page goes back to saying so.
+  const zone = form.querySelector<HTMLInputElement>('#tz');
+  const zoneLine = document.getElementById('tz-line');
+  if (zone?.value && !isTimeZone(zone.value)) {
+    zone.value = '';
+    if (zoneLine?.dataset.fallback) zoneLine.textContent = zoneLine.dataset.fallback;
+  }
+
+  // From here on the fields are checked by this script, which can say what is wrong beside each
+  // one; the browser's own bubbles are for the page without scripts.
+  form.noValidate = true;
+
+  const say = (text: string | undefined) => {
+    status.textContent = text ?? '';
+  };
+
+  const clearError = (control: Element) => {
+    control.removeAttribute('aria-invalid');
+    control.removeAttribute('aria-describedby');
+    document.getElementById(`${control.id}-error`)?.remove();
+  };
+
+  /** Marks each field that has an error and moves to the first. Returns the errors with no field. */
+  const showErrors = (errors: readonly FieldError[]): string[] => {
+    const loose: string[] = [];
+    const marked: Control[] = [];
+    for (const error of errors) {
+      const control = form.elements.namedItem(error.field);
+      if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) || control.type === 'hidden') {
+        loose.push(error.message);
+        continue;
+      }
+      if (marked.includes(control)) continue;
+      marked.push(control);
+      const note = document.createElement('p');
+      note.className = 'error';
+      note.id = `${control.id}-error`;
+      note.textContent = error.message;
+      control.after(note);
+      control.setAttribute('aria-invalid', 'true');
+      control.setAttribute('aria-describedby', note.id);
+      const row = control.closest<HTMLElement>('.time');
+      if (row) row.hidden = false;
+    }
+    // The first in the order of the page, whatever order the errors came in.
+    const first = [...form.elements].find((el) => marked.includes(el as Control)) as Control | undefined;
+    first?.focus();
+    return loose;
+  };
+
+  for (const type of ['input', 'change']) {
+    form.addEventListener(type, (e) => {
+      if (e.target instanceof Element && e.target.hasAttribute('aria-invalid')) clearError(e.target);
+    });
+  }
+
+  let offered: Fallback | null = null;
+  const withdrawFallback = () => {
+    offered?.release();
+    offered = null;
+    if (box) box.hidden = true;
+  };
+
+  let sending = false;
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    status.textContent = '';
-    void submitMeeting(new FormData(form)).then((result) => {
-      status.textContent = (result.ok ? form.dataset.sent : form.dataset.unavailable) ?? '';
+    if (sending) return;
+    say('');
+    withdrawFallback();
+    for (const el of form.querySelectorAll('[aria-invalid]')) clearError(el);
+
+    const data = new FormData(form);
+    const get = (name: string) => {
+      const value = data.get(name);
+      return typeof value === 'string' ? value : null;
+    };
+    /** Marks the fields. False when no error belongs to a field the visitor can see and correct. */
+    const refuse = (errors: readonly FieldError[]): boolean => {
+      const loose = showErrors(errors);
+      say([form.dataset.invalid, ...loose].join(' '));
+      return loose.length < errors.length;
+    };
+
+    const checked = validateMeetingForm(get);
+    if (!checked.ok) {
+      refuse(checked.errors);
+      return;
+    }
+    const request = checked.value;
+    const { rows: timeRows } = readMeetingForm(get);
+
+    sending = true;
+    // Disabling the button can drop the keyboard's place on the page; it is put back afterwards.
+    const held = document.activeElement === send;
+    if (send) send.disabled = true;
+    say(form.dataset.sending);
+    void submitMeeting(form.action, request, get(HONEYPOT_FIELD) ?? '').then((outcome) => {
+      sending = false;
+      if (send) {
+        send.disabled = false;
+        if (held && (document.activeElement === send || document.activeElement === document.body)) send.focus();
+      }
+      if (outcome.kind === 'sent') {
+        form.reset();
+        say(form.dataset.sent);
+        return;
+      }
+      // The server checks with the same code, so a refusal here is rare. One that names nothing
+      // the visitor can correct is treated like any other failure to send.
+      if (outcome.kind === 'invalid' && refuse(outcome.errors.map((error) => ({ field: formField(error.field, timeRows), message: error.message })))) return;
+      say(form.dataset.unavailable);
+      if (box && mail && file) {
+        offered = meetingFallback(request, form.dataset.calendarTitle);
+        mail.href = offered.mailto;
+        file.href = offered.icsUrl;
+        file.download = offered.icsName;
+        box.hidden = false;
+      }
     });
   });
 }

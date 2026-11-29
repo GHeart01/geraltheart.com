@@ -135,6 +135,8 @@ async function buildInto(out: string): Promise<Assets> {
     entryPoints: ['site', 'desktop', 'phone', 'print'].map((n) => `src/styles/${n}.css`),
     assetNames: 'fonts/[name]-[hash]',
     loader: { '.woff2': 'file' },
+    // The paper grain tile is served from public/ at a fixed address, so it is left as written.
+    external: ['/grain.webp*'],
     plugins: [geometryPlugin(geometry())],
   });
 

@@ -1,6 +1,6 @@
 /**
- * Phone behaviour. The approved design gives the phone none of its own: the Decode button, the
- * pause control and the meeting form are shared and start in boot.ts, and nothing follows a touch
+ * Phone behaviour. The approved design gives the phone none of its own: the Decode button and
+ * the meeting form are shared and start in boot.ts, and nothing follows a touch
  * (there is no lens on a phone). So this file is empty and boot.ts does not import it, which saves
  * a phone the request.
  *

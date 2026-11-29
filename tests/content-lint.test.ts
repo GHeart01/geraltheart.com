@@ -82,6 +82,24 @@ describe('content lint', () => {
     expect(rules('dist/index.html', `<p>the ${model} machine</p>`)).toContain('model-number');
   });
 
+  it('reads test snapshots and dot files too, and leaves only binaries and the lockfile unread', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lint-'));
+    const address = ['someone', 'example.org'].join('@');
+    try {
+      mkdirSync(join(dir, 'tests', '__snapshots__'), { recursive: true });
+      writeFileSync(join(dir, 'tests', '__snapshots__', 'page.test.ts.snap'), `exports[\`page 1\`] = \`write to ${address}\`;\n`);
+      writeFileSync(join(dir, '.gitignore'), `# ask ${address}\n`);
+      writeFileSync(join(dir, '.nvmrc'), '22\n');
+      writeFileSync(join(dir, 'package-lock.json'), `{"note":"${address}"}\n`);
+      writeFileSync(join(dir, 'picture.png'), address);
+      const { files, findings } = lintTree(dir, ['tests']);
+      expect(files).toBe(3);
+      expect(findings.map((f) => `${f.file}: ${f.rule}`).sort()).toEqual(['.gitignore: unlisted-email', 'tests/__snapshots__/page.test.ts.snap: unlisted-email']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('parses a denylist file', () => {
     expect(parseDenylist('alpha, beta # note\n\n# a comment, with a comma\ngamma')).toEqual(['alpha', 'beta', 'gamma']);
   });

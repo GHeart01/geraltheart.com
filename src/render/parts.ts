@@ -1,11 +1,16 @@
 /** Register rows shared by the Work, Experience and Resume pages. */
-import type { Education, Project, Role, Site, SkillGroup } from '../../content/types';
+import type { CipherText, Education, Link, Project, Role, Site, SkillGroup } from '../../content/types';
 import { html, join, prose, type Markup } from './html';
 
 type Level = 2 | 3;
 const heading = (level: Level, cls: string, text: string): Markup =>
   html`<h${level} class="${cls}">${text}</h${level}>`;
 
+/**
+ * The note is in the markup once, as the text printed under the pattern. The copy on the sheet,
+ * which is what a reader sees once it is decoded, is drawn by the stylesheet from data-note, so a
+ * program that reads the page's text finds the sentence once and not twice.
+ */
 function cipherFigure(site: Site): Markup {
   const c = site.cipher;
   return html`
@@ -13,14 +18,32 @@ function cipherFigure(site: Site): Markup {
           <div class="cipher plate" id="cipher">
             <p class="cipher__note" aria-hidden="true">${c.note}</p>
             <div class="cipher__ink" aria-hidden="true"></div>
-            <div class="cipher__sheet" aria-hidden="true"><p class="cipher__read">${c.note}</p></div>
+            <div class="cipher__sheet" aria-hidden="true"><p class="cipher__read" data-note="${c.note}"></p></div>
           </div>
           <figcaption class="cipher__caption">
             <p>${c.caption} <span class="only-pointer">${c.pointerHint}</span></p>
             <button class="decode" type="button" id="decode" aria-pressed="false" aria-controls="cipher">${c.button}</button>
             <p class="vh" id="cipher-status" role="status"></p>
           </figcaption>
-        </figure>`;
+        </figure>
+        <p class="cipher__caption"><span>${imageLine(c)}</span></p>`;
+}
+
+/**
+ * The line about the image with a message in its lowest bits (public/plate.png, made by
+ * scripts/payload.ts). "{image}" and "{decoder}" in the text become its two links. The line sits
+ * after the figure, because a figcaption must be the last thing in one, and its text is one span
+ * so that the caption's flex row treats it as one item.
+ */
+function imageLine(c: CipherText): Markup {
+  const links: Record<string, Link | undefined> = { image: c.imageLink, decoder: c.decoderLink };
+  return join(
+    c.image.split(/\{(image|decoder)\}/).map((piece, i) => {
+      const link = i % 2 ? links[piece] : undefined;
+      return link ? html`<a href="${link.href}">${link.label}</a>` : piece;
+    }),
+    '',
+  );
 }
 
 export interface ProjectRowOptions {

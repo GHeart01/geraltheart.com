@@ -1,27 +1,36 @@
 /**
- * PHASE 2 OWNER: ai-discovery
+ * /index.md: the whole profile as one markdown document, generated from content/site.ts. It is the
+ * markdown version of the landing page and of the resume, the text the /mcp server returns from
+ * get_resume and as its one resource, and the file /llms.txt points to.
  *
- * /index.md: the whole profile as one markdown document, generated from content/site.ts.
- * First version: small and correct.
+ * Every link is absolute and built from site.origin, because the document is also read away from
+ * the site (through /mcp, or pasted into a conversation). This file is bundled into the Worker, so
+ * it imports nothing but content and its neighbour agents.ts.
  *
  * Exports:
  *   renderMarkdown(site?)  the document as a string, ending in a newline
  */
 import { site as defaultSite } from '../../../content/site';
-import type { Site } from '../../../content/types';
+import type { Link, Site } from '../../../content/types';
+import { agentAddresses, mcpSentences, meetingApiSentences } from './agents';
+
+const link = (l: Link) => `[${l.label}](${l.href})`;
+const bare = (url: string) => `[${url}](${url})`;
 
 export function renderMarkdown(s: Site = defaultSite): string {
   const p = s.profile;
+  const a = agentAddresses(s);
   const out: string[] = [];
 
   out.push(`# ${p.name}`, '');
   out.push(`${p.role}, ${p.location.display}`, '');
   out.push(p.summary, '');
-  out.push(`- Email: ${p.email}`);
-  out.push(`- Website: ${p.site}`);
-  out.push(`- ${p.github.label}: ${p.github.href}`);
-  out.push(`- ${p.linkedin.label}: ${p.linkedin.href}`);
-  out.push(`- Request a meeting: ${s.origin}${s.pages.contact.path}`, '');
+  out.push(`- Email: [${p.email}](mailto:${p.email})`);
+  out.push(`- Website: ${bare(`${s.origin}/`)}`);
+  out.push(`- ${p.github.label}: ${bare(p.github.href)}`);
+  out.push(`- ${p.linkedin.label}: ${bare(p.linkedin.href)}`);
+  out.push(`- ${s.pages.resume.nav}: ${bare(a.resume)}`);
+  out.push(`- ${s.pages.contact.heading}: ${bare(a.contact)}`, '');
 
   out.push(`## ${s.labels.experience}`, '');
   for (const r of s.roles) {
@@ -34,11 +43,10 @@ export function renderMarkdown(s: Site = defaultSite): string {
   out.push(`## ${s.labels.projects}`, '');
   for (const pr of s.projects) {
     out.push(`### ${pr.name}`, '');
-    out.push(pr.lead, '');
+    out.push(pr.aside ? `${pr.lead} ${pr.aside}` : pr.lead, '');
     out.push(pr.how, '');
     out.push(`- Built with: ${pr.stack.join(', ')}`);
-    for (const l of pr.links) out.push(`- ${l.label}: ${l.href}`);
-    if (pr.aside) out.push(`- ${pr.aside}`);
+    for (const l of pr.links) out.push(`- ${link(l)}`);
     out.push('');
   }
 
@@ -50,6 +58,14 @@ export function renderMarkdown(s: Site = defaultSite): string {
 
   out.push(`## ${s.labels.skills}`, '');
   for (const g of s.skills) out.push(`- ${g.label}: ${g.items.join(', ')}`);
+  out.push('');
+
+  out.push('## For AI agents', '');
+  out.push(`- This file is ${bare(a.markdown)}. It holds the whole profile and is generated from the same source as the pages.`);
+  out.push(`- The same content as one HTML page, readable without JavaScript: ${bare(a.resume)}`);
+  out.push(`- ${mcpSentences(s).join(' ')}`);
+  out.push(`- ${meetingApiSentences(s).join(' ')}`);
+  out.push(`- An index of these addresses in the llms.txt format: ${bare(a.llms)}`);
   out.push('');
 
   return out.join('\n');

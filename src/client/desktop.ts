@@ -1,12 +1,13 @@
 /**
  * Desktop behaviour: the sheet that follows the pointer across the cipher plate on the Work page.
- * boot.ts imports this file only at 641px and wider, and only on a page that has the plate. It
+ * boot.ts imports this file only where the desktop stylesheet applies (any viewport wider than
+ * 640px), and only on a page that has the plate. It
  * imports nothing but a type, so the shared code stays in boot.js.
  */
 import type { Cipher } from './shared/cipher';
 
 /** Tablets get this bundle too, so the lens is still gated on a pointer that can hover. */
-const FINE_POINTER = '(min-width: 641px) and (hover: hover) and (pointer: fine)';
+const FINE_POINTER = '(hover: hover) and (pointer: fine)';
 
 export function init(cipher: Cipher): void {
   if (!matchMedia(FINE_POINTER).matches) return;
