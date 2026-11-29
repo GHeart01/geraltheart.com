@@ -1,7 +1,6 @@
 import type { Site } from '../../content/types';
 import type { Assets } from './assets';
 import { HONEYPOT_FIELD, LIMITS } from '../../shared/meeting';
-import { MCP_PATH } from './ai/agents';
 import { html, raw, type Markup } from './html';
 import { document, innerPage } from './layout';
 
@@ -153,7 +152,6 @@ ${timeRow(site, 2)}
           </div>
         </div>
       </form>
-      <p class="aside">${site.agents.mcpNote.replace('{mcp}', site.origin + MCP_PATH)}</p>
     </div>
   </div>`;
   return document({

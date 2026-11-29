@@ -275,9 +275,6 @@ export const site: Site = {
     again: 'Send another request',
   },
 
-  agents: {
-    mcpNote: 'MCP server for AI agents: {mcp}',
-  },
 };
 
 export default site;

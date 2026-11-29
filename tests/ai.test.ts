@@ -256,7 +256,7 @@ describe('the pages, read without running a script', () => {
     for (const g of site.skills) expect(text).toContain(g.items.join(', '));
   });
 
-  it('the Contact page holds the form, posting to the meeting API, and names the MCP server', () => {
+  it('the Contact page holds the form, posting to the meeting API, and no extra text about the MCP server', () => {
     const html = page('contact');
     const text = visibleText(html);
     const m = site.meeting;
@@ -265,7 +265,8 @@ describe('the pages, read without running a script', () => {
     for (const name of ['name', 'email', 'topic', 'length', 'date1', 'time1', 'date2', 'time2', 'date3', 'time3', 'note']) {
       expect(html, name).toMatch(new RegExp(`<(input|select|textarea)\\b[^>]*\\bname="${name}"`));
     }
-    expect(text).toContain(site.origin + MCP_PATH);
+    // The owner keeps this page spare: the MCP address lives in /index.md and /llms.txt, not here.
+    expect(text).not.toContain(site.origin + MCP_PATH);
     // No declarative WebMCP attributes: they would expose every named field, the hidden ones too.
     expect(html).not.toMatch(/\btool(name|description|autosubmit|paramdescription)=/);
   });

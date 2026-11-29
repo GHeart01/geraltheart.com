@@ -166,6 +166,4 @@ export interface Site {
   education: Education[];
   skills: SkillGroup[];
   meeting: MeetingText;
-  /** The line under the meeting form for AI agents. "{mcp}" becomes the address of the MCP server. */
-  agents: { mcpNote: string };
 }
