@@ -3,7 +3,8 @@
  *
  * They are copied, not imported, because content/site.ts is one object: importing it would put
  * every page's text into this lazily loaded file. tests/console.test.ts builds the same shape from
- * content/site.ts and fails when anything here differs, so the copy cannot drift.
+ * content/site.ts, draws the plate again with scripts/plate-art.ts, and fails when anything here
+ * differs, so the copy cannot drift.
  */
 export interface ConsoleData {
   origin: string;
@@ -24,6 +25,12 @@ export interface ConsoleData {
   cipher: [caption: string, hint: string, button: string];
   /** The image on the Work page that carries a message in its least significant bits. */
   plate: string;
+  /**
+   * That image as the console draws it, 60 pixels by 20, made by scripts/plate-art.ts: its colours,
+   * the paper first, and the left half of the picture row by row, one base-36 digit per pixel
+   * naming a colour. The right half is the left one mirrored.
+   */
+  art: { inks: string[]; half: string };
 }
 
 export const data: ConsoleData = {
@@ -65,6 +72,30 @@ export const data: ConsoleData = {
   ],
   cipher: ['A note is printed under this pattern.', 'Slide the blue across it.', 'Decode'],
   plate: '/plate.png',
+  art: {
+    inks: ['#f6f1e6', '#5885d8', '#1a66c6', '#0938b9', '#49b8d3', '#499634', '#f6c439', '#f6a253', '#f68315', '#f65807'],
+    half:
+      '111111122222223333333333333333' +
+      '011111111112222222333333333333' +
+      '000001111111111222222223333333' +
+      '000000001111111111222222222333' +
+      '000000000011111111111222222224' +
+      '000000000000111111111112244444' +
+      '000000000000011111111100044444' +
+      '000000000000000111100000004444' +
+      '000000000000000110000000000444' +
+      '000000000000000000000000000045' +
+      '000000000000000000000000000065' +
+      '000000000000000770000000000666' +
+      '000000000000000777700000006666' +
+      '000000000000077777777700066666' +
+      '000000000000777777777778866666' +
+      '000000000077777777777888888886' +
+      '000000007777777777888888888999' +
+      '000007777777777888888889999999' +
+      '077777777778888888999999999999' +
+      '777777788888889999999999999999',
+  },
 };
 
 /**

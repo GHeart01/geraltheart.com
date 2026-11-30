@@ -101,8 +101,9 @@ src/client/shared/       in boot: motion (rests fields nobody can see), cipher (
 src/client/desktop.ts    desktop behaviour (pointer-following lens), fetched on the Work page
 src/client/phone.ts      phone behaviour: none in the approved look (Decode button, no lens),
                          so the file is empty and is not loaded
-src/client/console/      easter egg, fetched when the browser is idle: index (banner, commands),
-                         data (a copy of the few facts it prints; a test compares it with content/)
+src/client/console/      easter egg, fetched when the browser is idle: index (the plate, the
+                         boxes, the commands), data (a copy of the few facts it prints and of the
+                         plate's pixels; a test compares it with content/ and with plate-art.ts)
 shared/                  code used by both the page and the Worker: meeting (types, limits,
                          validation, the email text and mailto), ics (calendar files), time (zones)
 worker/index.ts          router
@@ -112,6 +113,7 @@ worker/mcp/              server (the protocol, stateless), tools (the six tools 
                          schema (checks arguments against the published JSON Schema)
 scripts/                 build.ts, geometry.ts (the vault shapes), lint-content.ts, check-budget.ts;
                          payload.ts (makes public/plate.png; `--check` compares it with the file);
+                         plate-art.ts (the same drawing at 60 by 20, for the console);
                          chrome.ts and render-public.ts (local only, need Chrome: they make the
                          resume PDF, the share image and the icons in public/)
 public/                  files copied as-is: favicons, share image (og.png), resume PDF,
@@ -198,8 +200,14 @@ always work. On top of that, two separately authored versions:
    least significant bits, readable by the owner's own Steganography Decoder. Generated
    by `scripts/payload.ts`, committed, served byte-for-byte (`_headers` asks Cloudflare
    not to transform it).
-4. **Console.** The easter egg: a banner and eight commands, each a property of one
-   `gh` object and also a bare word.
+4. **Console.** The easter egg, as the owner asked for it on 2026-11-29: the plate drawn
+   in coloured cells (60 by 10, two pixels to a cell, on its own paper so it looks the same
+   in a light and a dark console), then who this is, the contact list and the commands in
+   the titled double-line boxes of the 2026 site. Seven commands, each a property of one
+   `gh` object and also a bare word; there is no help command, because the list is printed
+   on load. Everything asks for a fixed-width font: Safari's console prints in a
+   proportional one. The box characters are the one place the content lint's symbol rule is
+   set aside, and they are written as escapes in the code.
 
 ## AI readability
 

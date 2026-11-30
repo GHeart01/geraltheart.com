@@ -8,11 +8,12 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { site } from '../content/site';
 import { DIST } from '../scripts/build';
+import { ART_HEIGHT, ART_WIDTH, plateArt } from '../scripts/plate-art';
 import { PUBLIC_EMAIL, lintText } from '../scripts/lint-content';
 import { REPO, data } from '../src/client/console/data';
 import { canAlias, init, type ConsoleLike, type Host } from '../src/client/console/index';
 
-const COMMANDS = ['help', 'work', 'experience', 'contact', 'resume', 'source', 'mcp', 'decode'];
+const COMMANDS = ['work', 'experience', 'contact', 'resume', 'source', 'mcp', 'decode'];
 const ORIGIN = 'https://example.test';
 
 type Call = [method: string, ...args: unknown[]];
@@ -40,6 +41,43 @@ function started(extra: Record<string, unknown> = {}) {
 
 /** Every piece of text in a set of console calls, tables included. */
 const textOf = (calls: Call[]) => JSON.stringify(calls);
+
+/**
+ * A style that asks for a fixed-width font. Safari's console prints messages in the system's
+ * proportional font, so anything drawn or lined up in columns has to ask.
+ */
+const MONOSPACE = /(?:^|;)font-family:[^;]*\bmonospace(?:;|$)/;
+
+// The drawing characters, written as escapes because the content lint refuses them typed out:
+// the lower half block and the no-break space of the plate, the double-line box, the arrow.
+const LOWER = '\u2584';
+const NBSP = '\u00a0';
+const ARROW = '\u21d2';
+const DRAWING = /[\u2550-\u255d\u2584\u21d2]/g;
+
+/** A styled print as a reader sees it: the text with the %c marks taken out. */
+const seen = (call: Call | undefined): string => String(call?.[1]).replaceAll('%c', '');
+/** The styles of a styled print, one for each %c. */
+function stylesOf(call: Call | undefined): string[] {
+  const [, format, ...styles] = call as [string, string, ...string[]];
+  expect(format.startsWith('%c')).toBe(true);
+  expect(styles).toHaveLength(format.split('%c').length - 1);
+  return styles;
+}
+
+// A titled box as the 2026 site drew it: 25 columns, no right-hand side, text free to run past it.
+const boxTop = (title: string) => `\u2554\u2550 ${title} ${'\u2550'.repeat(20 - title.length)}\u2557`;
+const BOX_BOTTOM = `\u255a${'\u2550'.repeat(23)}\u255d`;
+const boxLine = (text: string) => `\u2551 ${text}`;
+const boxPair = (label: string, value: string) => boxLine(`${label.padEnd(15)}${ARROW} ${value}`);
+const contactBox = (origin: string) => [
+  boxTop('Contact'),
+  boxPair('Email', PUBLIC_EMAIL),
+  boxPair('Meeting', `${origin}/contact/`),
+  boxPair('GitHub', site.profile.github.href),
+  boxPair('LinkedIn', site.profile.linkedin.href),
+  BOX_BOTTOM,
+];
 
 // WCAG relative luminance and contrast ratio.
 const channel = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
@@ -72,6 +110,7 @@ describe('console: the facts it prints', () => {
       history: [...roles.map((r) => [r.title, r.org, r.dates]), ...education.map((e) => [e.degree, e.school, e.dates])],
       cipher: [cipher.caption, cipher.pointerHint, cipher.button],
       plate: cipher.imageLink.href,
+      art: plateArt(),
     });
   });
 
@@ -85,13 +124,20 @@ describe('console: the facts it prints', () => {
     expect(REPO).toMatch(/^https:\/\/github\.com\/GHeart01\//);
   });
 
+  it('include the plate, drawn again from the drawing of public/plate.png', () => {
+    expect(data.art).toEqual(plateArt());
+    // The paper first, and the colour where the two centre vaults overprint among the rest.
+    expect(data.art.inks[0]).toBe('#f6f1e6');
+    expect(data.art.half).toHaveLength((ART_WIDTH / 2) * ART_HEIGHT);
+  });
+
   it('keep the disclaimer on MakinoMCP', () => {
     expect(data.projects.find(([name]) => name === 'MakinoMCP')?.[3]).toBe('Not made or endorsed by Makino.');
   });
 });
 
 describe('console: on load', () => {
-  it('prints the banner, who this is and the hint, once', () => {
+  it('prints the plate and the lists, once', () => {
     const host = fakeWindow();
     const { con, calls } = recorder();
     init(host, con);
@@ -99,31 +145,96 @@ describe('console: on load', () => {
     init(host, con);
     expect(calls).toHaveLength(2);
     expect(calls.every(([method]) => method === 'log')).toBe(true);
-
-    const [, art, ...styles] = calls[0] as [string, string, ...string[]];
-    const rows = art.split('\n');
-    expect(rows).toHaveLength(4);
-    expect(rows.every((row) => row.startsWith('%c'))).toBe(true);
-    expect(Math.max(...rows.map((row) => row.length))).toBeLessThanOrEqual(60);
-    expect(styles).toHaveLength(4);
-
-    const [, hint, ...chip] = calls[1] as [string, string, ...string[]];
-    expect(hint).toBe(`${site.profile.name} · ${site.profile.role} · ${site.profile.location.display}\nType %c help %c and press Enter.`);
-    expect(chip).toHaveLength(2);
-    expect(chip[1]).toBe('');
   });
 
-  it('prints the banner in four inks that read on a light and on a dark console', () => {
+  it('draws the plate pixel for pixel: two to a cell, on its own paper', () => {
     const { banner } = started();
-    const styles = (banner[0] as string[]).slice(2);
-    const inks = styles.map((style) => /^color:(#[0-9a-f]{6});font-weight:bold$/.exec(style)?.[1] ?? '');
-    expect(new Set(inks).size).toBe(4);
-    // The banner sets no background, so each ink is judged against the console's own.
-    for (const ink of inks) for (const background of CONSOLES) expect(contrast(ink, background), `${ink} on ${background}`).toBeGreaterThanOrEqual(3);
+    const styles = stylesOf(banner[0]);
+    const runs = String(banner[0]?.[1]).split('%c').slice(1);
 
-    // The word to type sets both colours, so it reads the same everywhere.
-    const chip = /^color:(#[0-9a-f]{6});background:(#[0-9a-f]{6})$/.exec(String(banner[1]?.[2]));
-    expect(contrast(chip?.[1] ?? '', chip?.[2] ?? '')).toBeGreaterThanOrEqual(7);
+    // Read the picture back from what was printed.
+    const top: string[][] = [[]];
+    const bottom: string[][] = [[]];
+    runs.forEach((run, i) => {
+      const row = top.length;
+      const style = /^color:(#[0-9a-f]{6});background:(#[0-9a-f]{6});font-family:[^;]*\bmonospace;font-size:13px;line-height:normal;padding:1px 1px (1px|0) 0;margin:-1px -1px (-1px|0) 0$/.exec(
+        styles[i] ?? '',
+      );
+      expect(style, styles[i]).not.toBeNull();
+      for (const char of run) {
+        if (char === '\n') {
+          top.push([]);
+          bottom.push([]);
+          continue;
+        }
+        // Every cell sets its background, so the plate looks the same on a light and a dark console.
+        expect([NBSP, LOWER]).toContain(char);
+        top.at(-1)?.push(style?.[2] ?? '');
+        bottom.at(-1)?.push(char === LOWER ? (style?.[1] ?? '') : (style?.[2] ?? ''));
+      }
+      // Each run paints a pixel past its cell and takes no room for it, so that no line of the
+      // console shows through; the last row has nothing below to cover that pixel, and does without.
+      expect([style?.[3], style?.[4]], `run ${i}`).toEqual(row === ART_HEIGHT / 2 ? ['0', '0'] : ['1px', '-1px']);
+    });
+
+    const { inks, half } = plateArt();
+    const pixel = (row: number, col: number) => inks[parseInt(half[row * (ART_WIDTH / 2) + Math.min(col, ART_WIDTH - 1 - col)] ?? '', 36)];
+    expect(top).toHaveLength(ART_HEIGHT / 2);
+    top.forEach((cells, row) => {
+      expect(cells, `row ${row}`).toEqual(Array.from({ length: ART_WIDTH }, (_, col) => pixel(row * 2, col)));
+      expect(bottom[row], `row ${row}`).toEqual(Array.from({ length: ART_WIDTH }, (_, col) => pixel(row * 2 + 1, col)));
+    });
+  });
+
+  it('prints who this is, the contact list and every command, in titled boxes', () => {
+    const { banner } = started();
+    expect(seen(banner[1]).split('\n')).toEqual([
+      boxTop(site.profile.name),
+      boxLine(`${site.profile.role} · ${site.profile.location.display}`),
+      BOX_BOTTOM,
+      '',
+      ...contactBox(ORIGIN),
+      '',
+      boxTop('Commands'),
+      boxPair('work', 'selected projects'),
+      boxPair('experience', 'roles and education'),
+      boxPair('contact', 'email and links'),
+      boxPair('resume', 'the resume, on one page'),
+      boxPair('source', 'the code for this site'),
+      boxPair('mcp', 'the MCP server, for agents'),
+      boxPair('decode', 'a hint about what is hidden here'),
+      boxLine('Type one and press Enter. Each returns a value:'),
+      boxLine('open(gh.source), copy(gh.contact)'),
+      BOX_BOTTOM,
+    ]);
+  });
+
+  it('draws each box in an ink that reads on a light and on a dark console, and leaves the text to the console', () => {
+    const { banner } = started();
+    const styles = stylesOf(banner[1]);
+    const inks = new Set<string>();
+    for (const style of styles) {
+      const border = /^color:(#[0-9a-f]{6});font-weight:bold;font-family:/.exec(style)?.[1];
+      // Text sets a font and nothing else, so it takes the console's own colour.
+      if (border) inks.add(border);
+      else expect(style).toMatch(/^font-family:[^;]*\bmonospace$/);
+    }
+    expect(inks.size).toBe(3);
+    // A border sets no background, so each ink is judged against the console's own.
+    for (const ink of inks) for (const background of CONSOLES) expect(contrast(ink, background), `${ink} on ${background}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it('asks for a fixed-width font in everything it draws, because Safari prints in a proportional one', () => {
+    const { gh, calls, banner } = started();
+    void gh.contact;
+    expect(calls).toHaveLength(1);
+    for (const call of [...banner, ...calls]) for (const style of stylesOf(call)) expect(style).toMatch(MONOSPACE);
+  });
+
+  it('has no help command: the list is printed on load', () => {
+    const { host, gh } = started();
+    expect('help' in gh).toBe(false);
+    expect(Object.hasOwn(host, 'help')).toBe(false);
   });
 
   it('puts one frozen object on the window, and a bare word for each command', () => {
@@ -146,25 +257,24 @@ describe('console: on load', () => {
 
 describe('console: bare words', () => {
   it('are refused for names the window has and for names browsers or consoles use', () => {
-    expect(canAlias({}, 'help')).toBe(true);
-    expect(canAlias({ help: undefined }, 'help')).toBe(false);
+    expect(canAlias({}, 'work')).toBe(true);
+    expect(canAlias({ work: undefined }, 'work')).toBe(false);
     for (const name of ['open', 'close', 'name', 'status', 'history', 'top', 'print', 'find', 'stop', 'copy', 'clear', 'table', 'dir', 'keys', 'values', 'inspect']) {
       expect(canAlias({}, name), name).toBe(false);
     }
   });
 
-  it('skip a name the page already uses, and the help says how to reach that command', () => {
+  it('skip a name the page already uses, and the list says how to reach that command', () => {
     const mine = () => 'the page owns this';
-    const { host, gh, calls, banner } = started({ help: mine, work: 1 });
-    expect(host.help).toBe(mine);
+    const { host, gh, banner } = started({ resume: mine, work: 1 });
+    expect(host.resume).toBe(mine);
     expect(host.work).toBe(1);
-    expect(String(banner[1]?.[1])).toContain('Type %c gh.help %c');
 
-    expect(gh.help).toBe('8 commands');
-    const listing = String(calls[0]?.[1]);
-    expect(listing).toMatch(/^gh\.help +this list$/m);
-    expect(listing).toMatch(/^gh\.work +selected projects$/m);
-    expect(listing).toMatch(/^contact +email and links$/m);
+    const listing = seen(banner[1]).split('\n');
+    expect(listing).toContain(boxPair('gh.work', 'selected projects'));
+    expect(listing).toContain(boxPair('gh.resume', 'the resume, on one page'));
+    expect(listing).toContain(boxPair('contact', 'email and links'));
+    expect(gh.work).toBe(`${ORIGIN}/work/`);
   });
 
   it('take a name that is only inherited, such as an element with that id', () => {
@@ -184,7 +294,7 @@ describe('console: bare words', () => {
     expect(calls).toEqual([]);
     // The command is still there under the namespace.
     expect(gh.work).toBe(`${ORIGIN}/work/`);
-    expect(delete host.help).toBe(true);
+    expect(delete host.resume).toBe(true);
   });
 });
 
@@ -201,13 +311,6 @@ describe('console: commands', () => {
       // The bare word is the same command.
       expect(host[name], name).toBe(value);
     }
-  });
-
-  it('list themselves under help', () => {
-    const { gh, calls } = started();
-    expect(gh.help).toBe('8 commands');
-    const listing = String(calls[0]?.[1]);
-    for (const name of COMMANDS) expect(listing).toMatch(new RegExp(`^${name} +\\S`, 'm'));
   });
 
   it('print the projects as one group, with the Makino disclaimer', () => {
@@ -235,12 +338,8 @@ describe('console: commands', () => {
   it('print the public email, the form and the two profiles for contact', () => {
     const { gh, calls } = started();
     expect(gh.contact).toBe(PUBLIC_EMAIL);
-    expect(String(calls[0]?.[1]).split('\n')).toEqual([
-      `Email     ${PUBLIC_EMAIL}`,
-      `Meeting   ${ORIGIN}/contact/`,
-      `GitHub    ${site.profile.github.href}`,
-      `LinkedIn  ${site.profile.linkedin.href}`,
-    ]);
+    expect(calls).toHaveLength(1);
+    expect(seen(calls[0]).split('\n')).toEqual(contactBox(ORIGIN));
   });
 
   it('point at the resume page and the repository', () => {
@@ -345,7 +444,8 @@ describe('console: safe and quiet', () => {
     expect([...new Set(text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g))]).toEqual([PUBLIC_EMAIL]);
     // The rules of scripts/lint-content.ts for prose: phone numbers, other addresses, em dashes and
     // decorative symbols, model numbers, headcounts.
-    expect(lintText('console.txt', text)).toEqual([]);
+    // The plate and the borders are drawing, not prose: the owner asked for them on 2026-11-29.
+    expect(lintText('console.txt', text.replace(DRAWING, ''))).toEqual([]);
   });
 
   it('touches nothing on the window but its own names', () => {
@@ -373,7 +473,8 @@ describe('console: the built file', () => {
     expect(files).toHaveLength(1);
     const bytes = gzipSync(readFileSync(join(dir, files[0] ?? '')), { level: 9 }).length;
     expect(bytes).toBeGreaterThan(500);
-    expect(bytes).toBeLessThanOrEqual(2200);
+    // The plate and the code that draws it took this from 2200 on 2026-11-29.
+    expect(bytes).toBeLessThanOrEqual(2700);
   });
 
   it('asks for nothing over the network and imports nothing', () => {
