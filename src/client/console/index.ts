@@ -1,21 +1,23 @@
 /**
- * The console easter egg: a banner, and a few commands for whoever opens the developer tools.
- * boot.ts imports this file when the browser is idle and calls init().
+ * The console easter egg, for whoever opens the developer tools: the plate from the Work page drawn
+ * in coloured cells, then who this is, the contact list and the commands, in the titled boxes of
+ * the 2026 site. boot.ts imports this file when the browser is idle and calls init().
  *
- *   gh.help           every command hangs off one frozen object
- *   help              and is also a bare word, where the page leaves that name free
+ *   gh.work           every command hangs off one frozen object
+ *   work              and is also a bare word, where the page leaves that name free
  *   open(gh.source)   each command prints for the reader and returns its link for code
  *
  * Commands are getters, so typing the name is enough. A getter that prints is never run by the
  * console's own lookahead (Chrome previews an expression only while it has no side effects), so
  * nothing appears until Enter is pressed.
  *
- * It stays out of the way: one banner per page load, no network requests, no changes to the page,
+ * It stays out of the way: two prints per page load, no network requests, no changes to the page,
  * no errors where a console method is missing, and every name it adds to window can be reassigned
  * or redeclared.
  *
  * The types are written out here (not Window and Console) because the tests load this file
- * without the DOM library.
+ * without the DOM library. The drawing characters are written as escapes because the content lint
+ * (scripts/lint-content.ts) refuses them typed out, in code as in prose.
  */
 import { REPO, data } from './data';
 
@@ -37,27 +39,100 @@ export interface Host {
 const NAMESPACE = 'gh';
 
 /**
- * The banner's four inks: the site's blue as it is, and its cyan, orange and yellow at the same hue
- * but darker. The banner is printed on the console's own background, which is white in a light
- * theme and near black in a dark one, and the site's own cyan, orange and yellow are too pale to
- * read on white. Each of these has a contrast of 3:1 or more on both: tests/console.test.ts reads
- * the colours back from what is printed and checks.
+ * The inks of the boxes, one each in turn: the site's blue as it is, and its cyan, orange and
+ * yellow at the same hue but darker. A border is printed on the console's own background, which is
+ * white in a light theme and near black in a dark one, and the site's own cyan, orange and yellow
+ * are too pale to read on white. Each of these has a contrast of 3:1 or more on both:
+ * tests/console.test.ts reads the colours back from what is printed and checks.
  */
 const INKS = ['#5b8def', '#1693bc', '#d96900', '#ad8200'] as const;
 
-/** The one place both colours are set: the word to type, in the site's ink on its yellow. */
-const CHIP = 'color:#1a1c27;background:#ffcf3f';
+/**
+ * A fixed-width font, for everything here: the plate, the boxes and the columns inside them.
+ * Chrome's console prints in one already. Safari's prints messages in the system's proportional
+ * font, where a space is narrower than a letter, so nothing lines up unless it asks. Both consoles
+ * pass font-family through to a %c style.
+ */
+const MONO = 'font-family:Menlo,Consolas,monospace';
+
+/** What lets a run of the plate paint a pixel past its cell; plate() says why. The second is for the last row. */
+const BLEED = 'padding:1px 1px 1px 0;margin:-1px -1px -1px 0';
+const BLEED_LAST = 'padding:1px 1px 0 0;margin:-1px -1px 0 0';
+
+/** The plate is this many cells wide; data.art holds half of them. */
+const COLUMNS = 60;
 
 /**
- * "GERALT HEART" in figlet's Small font, generated once (figlet 1.13.0, not a dependency).
- * One row per ink.
+ * The plate as one styled print: the format, then a style for each %c in it.
+ *
+ * A cell of a fixed-width font is about twice as tall as it is wide, so each cell carries two
+ * pixels: the background is the upper one, and a lower half block in the text colour is the one
+ * under it. Where both are the same colour the cell is a no-break space, which a console keeps at
+ * the end of a line where it may drop an ordinary one. The upper half block would do as well on
+ * paper, but in Menlo it stops a little short of the top of its cell and the background shows
+ * above it as a hairline.
+ *
+ * Every cell sets its own background, the plate's paper included, so the picture is the same on a
+ * light console and a dark one.
+ *
+ * Left alone, a console shows hairlines of its own background through the picture: between lines,
+ * because a line is a little taller than the font's cell, and between runs, because a cell is not
+ * a whole number of pixels wide. So each run is a pixel larger than its cell above, below and to
+ * its right (the padding) and takes no more room for it (the margin, which is the same size and
+ * negative), and each run paints over the edge of the one before. That holds for both ways a
+ * console draws a styled run: Safari's as an inline span, Chrome's as an inline block. The last
+ * row has no row below to cover the pixel under it, and does without. The size is 13px because the
+ * font's cell is then at least as tall as a line of Chrome's console (seen in its developer tools)
+ * and of Safari's (worked out from its stylesheet, not seen).
  */
-const BANNER = [
-  '  ___ ___ ___    _   _  _____   _  _ ___   _   ___ _____',
-  ' / __| __| _ \\  /_\\ | ||_   _| | || | __| /_\\ | _ \\_   _|',
-  '| (_ | _||   / / _ \\| |__| |   | __ | _| / _ \\|   / | |',
-  ' \\___|___|_|_\\/_/ \\_\\____|_|   |_||_|___/_/ \\_\\_|_\\ |_|',
-] as const;
+function plate(): string[] {
+  const { inks, half } = data.art;
+  const width = COLUMNS / 2;
+  const rows = half.length / COLUMNS;
+  const ink = (row: number, col: number) => inks[parseInt(half[row * width + Math.min(col, COLUMNS - 1 - col)] as string, 36)];
+  const styles: string[] = [];
+  let format = '';
+  for (let row = 0; row < rows; row++) {
+    let last = '';
+    for (let col = 0; col < COLUMNS; col++) {
+      const top = ink(row * 2, col);
+      const bottom = ink(row * 2 + 1, col);
+      const style = `color:${bottom};background:${top};${MONO};font-size:13px;line-height:normal;${row < rows - 1 ? BLEED : BLEED_LAST}`;
+      if (style !== last) {
+        format += '%c';
+        styles.push((last = style));
+      }
+      format += top === bottom ? '\u00a0' : '\u2584';
+    }
+    if (row < rows - 1) format += '\n';
+  }
+  return [format, ...styles];
+}
+
+/**
+ * Titled boxes as one styled print, in the manner of the 2026 site: a double line 25 cells wide
+ * with the title set into its top, a bar down the left, and no right-hand side, so a long line
+ * runs past the corner and is never cut. The border takes an ink; the title and the text set only
+ * their font and so keep the console's own colour, which reads on any theme.
+ */
+function boxes(sections: [title: string, lines: string[]][], first = 0): string[] {
+  const styles: string[] = [];
+  const format = sections
+    .map(([title, lines], i) => {
+      const edge = `color:${INKS[(first + i) % INKS.length]};font-weight:bold;${MONO}`;
+      styles.push(edge, MONO, edge, ...lines.flatMap(() => [edge, MONO]), edge);
+      return (
+        `%c\u2554\u2550 %c${title} %c${'\u2550'.repeat(Math.max(1, 20 - title.length))}\u2557\n` +
+        lines.map((line) => `%c\u2551 %c${line}\n`).join('') +
+        `%c\u255a${'\u2550'.repeat(23)}\u255d`
+      );
+    })
+    .join('\n\n');
+  return [format, ...styles];
+}
+
+/** A label, an arrow and a value: the rows of a box, lined up. */
+const pair = (label: string, value: string) => `${label.padEnd(15)}\u21d2 ${value}`;
 
 /**
  * Names that are never taken as bare words even when window has no such property of its own.
@@ -89,19 +164,13 @@ export function init(host: Host = globalThis as unknown as Host, con: ConsoleLik
     const aliased: string[] = [];
     const typed = (name: string) => (aliased.includes(name) ? name : `${NAMESPACE}.${name}`);
 
+    /** The contact box: printed on load, and again by the contact command. */
+    const contact = (): [string, string[]] => [
+      'Contact',
+      [pair('Email', data.email), pair('Meeting', url('/contact/')), pair('GitHub', data.github), pair('LinkedIn', data.linkedin)],
+    ];
+
     const commands: Record<string, [about: string, run: () => string]> = {
-      help: [
-        'this list',
-        () => {
-          const list = Object.entries(commands);
-          say(
-            'log',
-            list.map(([name, [about]]) => typed(name).padEnd(14) + about).join('\n') +
-              `\n\nEach returns a value: open(${NAMESPACE}.source), copy(${NAMESPACE}.contact)`,
-          );
-          return `${list.length} commands`;
-        },
-      ],
       work: [
         'selected projects',
         () => {
@@ -121,7 +190,7 @@ export function init(host: Host = globalThis as unknown as Host, con: ConsoleLik
       contact: [
         'email and links',
         () => {
-          say('log', `Email     ${data.email}\nMeeting   ${url('/contact/')}\nGitHub    ${data.github}\nLinkedIn  ${data.linkedin}`);
+          say('log', ...boxes([contact()], 1));
           return data.email;
         },
       ],
@@ -182,8 +251,22 @@ export function init(host: Host = globalThis as unknown as Host, con: ConsoleLik
     }
     Object.defineProperty(host, NAMESPACE, { value: Object.freeze(api), writable: true, configurable: true });
 
-    say('log', BANNER.map((row) => `%c${row}`).join('\n'), ...INKS.map((ink) => `color:${ink};font-weight:bold`));
-    say('log', `${data.name} · ${data.line}\nType %c ${typed('help')} %c and press Enter.`, CHIP, '');
+    say('log', ...plate());
+    say(
+      'log',
+      ...boxes([
+        [data.name, [data.line]],
+        contact(),
+        [
+          'Commands',
+          [
+            ...Object.entries(commands).map(([name, [about]]) => pair(typed(name), about)),
+            'Type one and press Enter. Each returns a value:',
+            `open(${NAMESPACE}.source), copy(${NAMESPACE}.contact)`,
+          ],
+        ],
+      ]),
+    );
   } catch {
     // An easter egg must never be the reason a page logs an error.
   }

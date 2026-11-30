@@ -333,6 +333,14 @@ npx tsx scripts/payload.ts --check    # writes nothing; exits 1 unless the file 
 
 `tests/payload.test.ts` makes the same comparison.
 
+The console easter egg prints the same drawing at 60 by 20 pixels. `scripts/plate-art.ts` makes
+that copy, and `tests/console.test.ts` fails when `src/client/console/data.ts` no longer matches
+it. After changing the plate's drawing, paste the new value in:
+
+```sh
+npx tsx scripts/plate-art.ts          # prints the `art` value for src/client/console/data.ts
+```
+
 **Paper grain.** `public/grain.webp` is a 384px seamless grayscale tile made from the diffuse
 map of the Poly Haven texture credited below. The script that made it is not in this
 repository. Three things are tied to the exact tile, so change them together when replacing

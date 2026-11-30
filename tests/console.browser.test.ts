@@ -13,7 +13,7 @@ import { DIST } from '../scripts/build';
 import { chromePath, launchChrome, serveStatic, sleep, type Browser, type StaticServer } from '../scripts/chrome';
 import { PUBLIC_EMAIL } from '../scripts/lint-content';
 
-const COMMANDS = ['help', 'work', 'experience', 'contact', 'resume', 'source', 'mcp', 'decode'];
+const COMMANDS = ['work', 'experience', 'contact', 'resume', 'source', 'mcp', 'decode'];
 
 /** A value as the DevTools protocol describes it. */
 interface Remote {
@@ -98,17 +98,28 @@ describe.skipIf(!chromePath())('console, in Chrome', { timeout: 60_000 }, () => 
     await server?.close();
   });
 
-  it('prints the banner and the hint once on load, and nothing else', async () => {
+  it('prints the plate and the lists once on load, and nothing else', async () => {
     await open('/');
     expect(printed.map((call) => call.type)).toEqual(['log', 'log']);
 
-    const [banner, hint] = printed as [Printed, Printed];
-    const rows = String(banner.args[0]?.value).split('\n');
-    expect(rows).toHaveLength(4);
-    expect(rows.every((row) => row.startsWith('%c'))).toBe(true);
-    expect(banner.args.slice(1).map((arg) => arg.value)).toEqual(['#5b8def', '#1693bc', '#d96900', '#ad8200'].map((ink) => `color:${ink};font-weight:bold`));
+    // The plate: ten rows of sixty cells, each a no-break space or a lower half block, every run
+    // with its own colours and a fixed-width font (Safari's console prints in a proportional one).
+    const [plate, lists] = printed as [Printed, Printed];
+    const rows = String(plate.args[0]?.value).replaceAll('%c', '').split('\n');
+    expect(rows).toHaveLength(10);
+    for (const row of rows) expect(row).toMatch(/^[\u00a0\u2584]{60}$/);
+    expect(plate.args.length - 1).toBe(String(plate.args[0]?.value).split('%c').length - 1);
+    for (const arg of plate.args.slice(1)) {
+      expect(arg.value).toMatch(/^color:#[0-9a-f]{6};background:#[0-9a-f]{6};font-family:Menlo,Consolas,monospace;font-size:13px;line-height:normal;padding:1px 1px (1px|0) 0;margin:-1px -1px (-1px|0) 0$/);
+    }
 
-    expect(hint.args[0]?.value).toBe(`${site.profile.name} · ${site.profile.role} · ${site.profile.location.display}\nType %c help %c and press Enter.`);
+    // The lists: who this is, the contact list, then every command.
+    const text = String(lists.args[0]?.value).replaceAll('%c', '');
+    expect(text.split('\n')[0]).toBe(`\u2554\u2550 ${site.profile.name} ${'\u2550'.repeat(20 - site.profile.name.length)}\u2557`);
+    expect(text).toContain(`\u2551 ${site.profile.role} · ${site.profile.location.display}\n`);
+    expect(text).toContain(`\u2551 ${'Email'.padEnd(15)}\u21d2 ${PUBLIC_EMAIL}\n`);
+    for (const name of COMMANDS) expect(text, name).toMatch(new RegExp(`^\u2551 ${name} +\u21d2 \\S`, 'm'));
+    for (const arg of lists.args.slice(1)) expect(arg.value).toMatch(/(^|;)font-family:Menlo,Consolas,monospace$/);
     expect(exceptions).toEqual([]);
 
     // Later, still once.
@@ -148,13 +159,13 @@ describe.skipIf(!chromePath())('console, in Chrome', { timeout: 60_000 }, () => 
     expect(text(mcp.printed[0] as Printed)).toContain(`curl ${server.origin}/mcp -H 'content-type: application/json'`);
 
     const contact = await type('copy(gh.contact)');
-    expect(text(contact.printed[0] as Printed)).toContain(`Email     ${PUBLIC_EMAIL}`);
+    expect(text(contact.printed[0] as Printed)).toContain(`${'Email'.padEnd(15)}\u21d2 ${PUBLIC_EMAIL}`);
   });
 
   it('is not run by the console while a name is only being typed', async () => {
     await open('/');
     // Chrome previews an expression as it is typed, and gives up on one that has a side effect.
-    for (const expression of ['help', 'gh.work', 'decode']) {
+    for (const expression of ['work', 'gh.resume', 'decode']) {
       const reply = await browser.send<Evaluated>('Runtime.evaluate', { expression, throwOnSideEffect: true, includeCommandLineAPI: true });
       expect(reply.exceptionDetails?.exception?.description, expression).toMatch(/side-effect/);
     }
@@ -181,7 +192,7 @@ describe.skipIf(!chromePath())('console, in Chrome', { timeout: 60_000 }, () => 
 
     const before = printed.length;
     expect((await type('work = 5; work')).echo.value).toBe(5);
-    expect((await type('var help = "mine"; help')).echo.value).toBe('mine');
+    expect((await type('var source = "mine"; source')).echo.value).toBe('mine');
     expect((await type('let resume = 1; resume')).echo.value).toBe(1);
     expect(printed).toHaveLength(before);
     expect((await type('gh.work')).echo.value).toBe(`${server.origin}/work/`);
